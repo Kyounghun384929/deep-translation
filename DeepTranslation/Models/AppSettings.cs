@@ -74,12 +74,28 @@ public class AppSettings
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
         "DeepTranslation", "settings.json");
 
+    /// <summary>카탈로그에서 후속 모델로 교체된 내장 모델 Id (v1.1.3: Hy-MT2 → Hy-MT3).</summary>
+    private static readonly Dictionary<string, string> ReplacedModelIds = new()
+    {
+        ["hy-mt2-7b"] = "hy-mt3-7b",
+        ["hy-mt2-1.8b"] = "hy-mt3-1.8b",
+    };
+
+    /// <summary>교체된 모델 Id면 후속 모델 Id를, 아니면 그대로 돌려준다.</summary>
+    internal static string ReplacementModelId(string id) =>
+        ReplacedModelIds.TryGetValue(id, out var next) ? next : id;
+
     public static AppSettings Load()
     {
         try
         {
             if (File.Exists(FilePath))
-                return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath)) ?? new AppSettings();
+            {
+                var s = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath)) ?? new AppSettings();
+                // 이전 버전에서 고른 모델이 카탈로그에서 빠졌으면 후속 모델로 옮긴다 (설정 창이 기본 모델로 되돌리지 않게)
+                s.EmbeddedModelId = ReplacementModelId(s.EmbeddedModelId);
+                return s;
+            }
         }
         catch
         {

@@ -102,7 +102,7 @@ public sealed class TranslationService
                 ct.ThrowIfCancellationRequested();
                 // 모델별 샘플링·프롬프트 방식 (외부 서버·Ollama "dt-" 이름도 모델명으로 판별). 모르는 모델은 설정 온도만 보낸다.
                 var profile = ModelProfile.For(model) ?? new ModelProfile(settings.Temperature);
-                // Hy-MT2는 시스템 프롬프트의 대상 언어 지시를 무시하고 원문 언어로 되받아쓴다(공식 문서: 기본 system_prompt 없음,
+                // Hy-MT(2에서 확인)는 시스템 프롬프트의 대상 언어 지시를 무시하고 원문 언어로 되받아쓴다(공식 문서: 기본 system_prompt 없음,
                 // 지시는 사용자 턴). 영어 단어가 섞인 한국어 원문을 "이미 영어"로 보기도 하므로 공식 지시문만 사용자 턴에 보낸다.
                 string userText = profile.UserTurnPrompt ? LanguageMaps.BuildHyMtPrompt(targetEnglish, settings.Glossary, text) : text;
                 string sysText = profile.UserTurnPrompt ? ""
