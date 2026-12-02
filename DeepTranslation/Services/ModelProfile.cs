@@ -10,8 +10,8 @@ namespace DeepTranslation.Services;
 public sealed record ModelProfile(double Temperature, double? TopP = null, int? TopK = null, double? MinP = null,
     double? RepeatPenalty = null, bool UserTurnPrompt = false, string SystemPreamble = "")
 {
-    // Hy-MT2 카드(1.8B·7B): temperature 0.7, top_p 0.6, top_k 20, repetition_penalty 1.05, 기본 system_prompt 없음.
-    // 지시는 사용자 턴의 공식 템플릿으로 보낸다 (HY-MT1.5도 같은 값·템플릿).
+    // Hy-MT3 카드(1.8B·7B): temperature 0.7, top_p 0.6, top_k 20, repetition_penalty 1.05, 기본 system_prompt 없음.
+    // 지시는 사용자 턴의 공식 템플릿으로 보낸다 (Hy-MT2·HY-MT1.5도 같은 값·템플릿).
     private static readonly ModelProfile HyMt = new(0.7, 0.6, 20, 0, 1.05, UserTurnPrompt: true);
 
     // Qwen3.5·Qwen3-Instruct 카드(비사고 모드): top_p 0.8, top_k 20, min_p 0.

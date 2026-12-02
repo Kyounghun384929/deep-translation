@@ -147,8 +147,8 @@ public static class LanguageMaps
     }
 
     /// <summary>
-    /// Hy-MT2용 사용자 턴 지시문 (공식 템플릿). 시스템 프롬프트는 쓰지 않는다.
-    /// 용어집이 없으면 "Default Translation", 있으면 "Terminology" 템플릿 (Hy-MT2 모델 카드 문구 그대로).
+    /// Hy-MT용 사용자 턴 지시문 (공식 템플릿). 시스템 프롬프트는 쓰지 않는다.
+    /// 용어집이 없으면 "Default Translation", 있으면 "Terminology" 템플릿 (Hy-MT3 모델 카드 문구 그대로, Hy-MT2와 같다).
     /// </summary>
     public static string BuildHyMtPrompt(string targetEnglish, string glossary, string text)
     {

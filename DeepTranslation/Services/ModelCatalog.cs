@@ -34,7 +34,7 @@ public static class ModelCatalog
         s.EmbeddedModelId == CustomId ? Custom(s.CustomModelPath) : Find(s.EmbeddedModelId);
 
     /// <summary>
-    /// 사용자 GGUF 항목. Id에 파일 이름(Hy-MT2·Qwen3.5 판별용)과 경로·크기 해시(파일 교체 시 재기동·Ollama 재등록용)를 넣는다.
+    /// 사용자 GGUF 항목. Id에 파일 이름(Hy-MT·Qwen3.5 판별용)과 경로·크기 해시(파일 교체 시 재기동·Ollama 재등록용)를 넣는다.
     /// Ollama 모델명에도 쓰이므로 소문자·숫자·'.'·'-'만 남긴다.
     /// </summary>
     public static ModelInfo? Custom(string path)
@@ -59,15 +59,16 @@ public static class ModelCatalog
             "Qwen3.5-4B-Q4_K_M.gguf",
             "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/main/Qwen3.5-4B-Q4_K_M.gguf",
             2740937888, "license.apache", "recommended"),
-        new ModelInfo("hy-mt2-7b", "Hy-MT2 7B",
-            "Hy-MT2-7B-Q4_K_M.gguf",
-            "https://huggingface.co/tencent/Hy-MT2-7B-GGUF/resolve/main/Hy-MT2-7B-Q4_K_M.gguf",
-            4624648896, "license.apache", "mt"),
+        // Hy-MT3는 Hy-MT2와 구조·토크나이저·chat template이 같다 (hunyuan-dense). 이전 Id는 AppSettings에서 옮긴다.
+        new ModelInfo("hy-mt3-7b", "Hy-MT3 7B",
+            "Hy-MT3-7B-Q4_K_M.gguf",
+            "https://huggingface.co/tencent/Hy-MT3-7B-GGUF/resolve/main/Hy-MT3-7B-Q4_K_M.gguf",
+            5145531232, "license.apache", "mt"),
         // 7B와 같은 hunyuan-dense 구조 — 번역 전용 모델 중 메모리가 가장 적다 (실행 약 2GB)
-        new ModelInfo("hy-mt2-1.8b", "Hy-MT2 1.8B",
-            "Hy-MT2-1.8B-Q4_K_M.gguf",
-            "https://huggingface.co/tencent/Hy-MT2-1.8B-GGUF/resolve/main/Hy-MT2-1.8B-Q4_K_M.gguf",
-            1133080448, "license.apache", "mt"),
+        new ModelInfo("hy-mt3-1.8b", "Hy-MT3 1.8B",
+            "Hy-MT3-1.8B-Q4_K_M.gguf",
+            "https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF/resolve/main/Hy-MT3-1.8B-Q4_K_M.gguf",
+            1348432160, "license.apache", "mt"),
         new ModelInfo("qwen3-4b-instruct-2507", "Qwen3 4B Instruct",
             "Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
             "https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen3-4B-Instruct-2507-Q4_K_M.gguf",

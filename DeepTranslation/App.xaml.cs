@@ -494,12 +494,19 @@ public partial class App : Application
             Out($"url: '{LmStudioClient.NormalizeBaseUrl("localhost:1234/v1/")}' '{LmStudioClient.NormalizeBaseUrl("https://x.io/api")}'" +
                 " (http://localhost:1234 / https://x.io/api여야 정상)");
 
-            // 사용자 GGUF: Id에 파일 이름이 남고(Hy-MT2 판별), 경로가 다르면 Id도 달라야 한다(엔진 재기동·Ollama 재등록)
+            // 사용자 GGUF: Id에 파일 이름이 남고(Hy-MT 판별), 경로가 다르면 Id도 달라야 한다(엔진 재기동·Ollama 재등록)
             {
-                var a = ModelCatalog.Custom(@"C:\models\Hy-MT2 7B.Q4_K_M.gguf");
-                var b = ModelCatalog.Custom(@"D:\other\Hy-MT2 7B.Q4_K_M.gguf");
-                bool named = a?.Id.StartsWith("custom-hy-mt2-7b.q4-k-m-") == true;
+                var a = ModelCatalog.Custom(@"C:\models\Hy-MT3 7B.Q4_K_M.gguf");
+                var b = ModelCatalog.Custom(@"D:\other\Hy-MT3 7B.Q4_K_M.gguf");
+                bool named = a?.Id.StartsWith("custom-hy-mt3-7b.q4-k-m-") == true;
                 Out($"custom-model: id={a?.Id} named={named} distinct={a?.Id != b?.Id} empty-null={ModelCatalog.Custom("") == null} (전부 True여야 정상)");
+            }
+
+            // 교체된 모델 Id: 이전 설정의 Hy-MT2는 카탈로그에 있는 Hy-MT3로 옮겨지고, 다른 Id는 그대로여야 한다
+            {
+                string m7 = AppSettings.ReplacementModelId("hy-mt2-7b"), m18 = AppSettings.ReplacementModelId("hy-mt2-1.8b");
+                Out($"model-replace: {m7} {m18} in-catalog={ModelCatalog.Find(m7) != null && ModelCatalog.Find(m18) != null} " +
+                    $"keep={AppSettings.ReplacementModelId("qwen3.5-4b")} (hy-mt3-7b hy-mt3-1.8b True / qwen3.5-4b여야 정상)");
             }
 
             // llama.cpp 태그 비교 (업데이트 판정)
@@ -511,7 +518,7 @@ public partial class App : Application
                 string P(string m) => ModelProfile.For(m) is { } p
                     ? $"{p.Temperature}/{p.TopK?.ToString() ?? "-"}{(p.UserTurnPrompt ? "/user" : "")}{(p.SystemPreamble.Length > 0 ? "/pre" : "")}"
                     : "null";
-                Out($"profile: hy={P("dt-hy-mt2-7b")} qwen={P("qwen3.5-4b")} gemma={P("custom-gemma-4-e4b-it-q4-k-m-1a2b3c4d")} " +
+                Out($"profile: hy={P("dt-hy-mt3-7b")} qwen={P("qwen3.5-4b")} gemma={P("custom-gemma-4-e4b-it-q4-k-m-1a2b3c4d")} " +
                     $"exaone={P("exaone-3.5-2.4b")} clova={P("hyperclovax-seed-1.5b")} " +
                     "(0.7/20/user / 0.2/20 / 0.2/64 / 0/-/pre / null이어야 정상)");
                 string hyGloss = LanguageMaps.BuildHyMtPrompt("Korean", "LM Studio = LM Studio\nbad line", "Hello");
