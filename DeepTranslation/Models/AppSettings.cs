@@ -1,6 +1,8 @@
+using System.Globalization;
 using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using DeepTranslation.Services;
 
 namespace DeepTranslation.Models;
 
@@ -13,7 +15,19 @@ public class AppSettings
     public string EngineMode { get; set; } = "Embedded";
 
     /// <summary>내장 엔진에서 사용할 모델의 카탈로그 Id (ModelCatalog 참조). "custom"이면 CustomModelPath 사용.</summary>
-    public string EmbeddedModelId { get; set; } = "qwen3.5-4b";
+    public string EmbeddedModelId { get; set; } = ModelCatalog.DefaultId;
+
+    /// <summary>
+    /// 교체·제거로 자동 이전되기 전의 모델 Id (예: "hy-mt2-7b"). 비어 있으면 이전이 없었다.
+    /// 설정 창은 이 값이 있고 후속 모델 파일이 아직 없을 때 교체 안내를 보인다. 후속 모델을 받거나 다른 모델로 저장하면 지운다.
+    /// </summary>
+    public string ReplacedModelId { get; set; } = "";
+
+    /// <summary>
+    /// 모델 이름에 따른 자동 설정(ModelProfile: 샘플링·프롬프트 방식)을 쓸지 여부. 설정 창에는 노출하지 않는다 (settings.json에서만 바꾼다).
+    /// false이면 Temperature 설정만 보내고 나머지는 서버 기본값을 쓴다. Qwen3.5 생각 끄기(엔진 기동 인자)는 이 값과 무관하다.
+    /// </summary>
+    public bool UseModelProfile { get; set; } = true;
 
     /// <summary>내장 엔진으로 직접 실행할 GGUF 파일 경로 (LM Studio 등에서 받은 모델 재사용).</summary>
     public string CustomModelPath { get; set; } = "";
@@ -74,38 +88,68 @@ public class AppSettings
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
         "DeepTranslation", "settings.json");
 
-    /// <summary>카탈로그에서 후속 모델로 교체된 내장 모델 Id (v1.1.3: Hy-MT2 → Hy-MT3).</summary>
+    /// <summary>카탈로그에서 빠져 후속 모델로 옮기는 내장 모델 Id (v1.1.3: Hy-MT2 → Hy-MT3, 이후 EXAONE·HyperCLOVA X 제거).
+    /// 남은 파일 정리 목록은 ModelCatalog.Retired에 있다.</summary>
     private static readonly Dictionary<string, string> ReplacedModelIds = new()
     {
         ["hy-mt2-7b"] = "hy-mt3-7b",
         ["hy-mt2-1.8b"] = "hy-mt3-1.8b",
+        // 비상업 라이선스라 목록에서 뺐다. 저사양 PC용 소형 모델이었으므로 같은 급의 Apache-2.0 번역 전용 모델로 옮긴다.
+        ["exaone-3.5-2.4b"] = "hy-mt3-1.8b",
+        // 소형 모델인 HyperCLOVA X SEED 1.5B도 목록에서 뺐다. 같은 급의 Hy-MT3 1.8B로 옮긴다.
+        ["hyperclovax-seed-1.5b"] = "hy-mt3-1.8b",
     };
 
     /// <summary>교체된 모델 Id면 후속 모델 Id를, 아니면 그대로 돌려준다.</summary>
     internal static string ReplacementModelId(string id) =>
         ReplacedModelIds.TryGetValue(id, out var next) ? next : id;
 
+    /// <summary>첫 실행 시 시스템 UI 언어에 따라 기본 언어를 정한다 (한국어면 "ko", 그 외 "en").</summary>
+    internal static string DefaultUiLanguage() =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("ko", StringComparison.OrdinalIgnoreCase)
+            ? "ko" : "en";
+
     public static AppSettings Load()
     {
+        // 설정 파일이 없을 때(첫 실행)만 시스템 UI 언어로 초기화한다
+        if (!File.Exists(FilePath))
+            return new AppSettings { UiLanguage = DefaultUiLanguage() };
+
         try
         {
-            if (File.Exists(FilePath))
-            {
-                var s = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath)) ?? new AppSettings();
-                // 이전 버전에서 고른 모델이 카탈로그에서 빠졌으면 후속 모델로 옮긴다 (설정 창이 기본 모델로 되돌리지 않게)
-                s.EmbeddedModelId = ReplacementModelId(s.EmbeddedModelId);
-                return s;
-            }
+            return FromJson(File.ReadAllText(FilePath));
         }
         catch
         {
             // 손상된 설정 파일은 기본값으로 대체
         }
-        return new AppSettings();
+        return new AppSettings { UiLanguage = DefaultUiLanguage() };
     }
+
+    /// <summary>설정 JSON을 읽고 카탈로그에서 빠진 모델 Id를 후속 모델로 옮긴다 (Load와 자체 검사 공용). JSON이 깨졌으면 예외.</summary>
+    internal static AppSettings FromJson(string json)
+    {
+        var s = JsonSerializer.Deserialize<AppSettings>(json) ?? new AppSettings { UiLanguage = DefaultUiLanguage() };
+        // 이전 버전에서 고른 모델이 카탈로그에서 빠졌으면 후속 모델로 옮긴다 (설정 창이 기본 모델로 되돌리지 않게).
+        // 옮긴 사실은 ReplacedModelId에 남겨 설정 창이 새 파일을 받으라고 안내하게 한다.
+        string next = ReplacementModelId(s.EmbeddedModelId);
+        if (next != s.EmbeddedModelId)
+        {
+            s.ReplacedModelId = s.EmbeddedModelId;
+            s.EmbeddedModelId = next;
+        }
+        return s;
+    }
+
+    /// <summary>
+    /// 화면 렌더(--render-ui) 전용: true이면 Save()가 아무것도 쓰지 않는다 (가짜 설정이 사용자 settings.json을 덮지 않게).
+    /// 제품 경로에서는 항상 false다. 설정 파일 키나 환경 변수로는 바꿀 수 없다.
+    /// </summary>
+    internal static bool SaveDisabled { get; set; }
 
     public void Save()
     {
+        if (SaveDisabled) return;
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);

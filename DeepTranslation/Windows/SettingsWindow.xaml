@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Deep Translation Settings"
         Width="760" Height="600" MinWidth="660" MinHeight="460"
-        WindowStartupLocation="CenterScreen" Topmost="True"
+        WindowStartupLocation="CenterScreen"
         Background="{DynamicResource BgBrush}" Foreground="{DynamicResource TextBrush}"
         FontFamily="Pretendard, Segoe UI Variable Text, Segoe UI, Malgun Gothic" FontSize="13">
     <Window.Resources>
@@ -169,7 +169,7 @@
                             </Grid.ColumnDefinitions>
                             <ContentPresenter VerticalAlignment="Center" Margin="0,0,12,0"/>
                             <Border x:Name="track" Grid.Column="1" Width="38" Height="22" CornerRadius="11"
-                                    Background="{DynamicResource LineBrush}" BorderThickness="2" BorderBrush="Transparent">
+                                    Background="{DynamicResource SwitchTrackBrush}" BorderThickness="2" BorderBrush="Transparent">
                                 <Ellipse x:Name="thumb" Width="14" Height="14" Fill="White" Margin="2,0"
                                          HorizontalAlignment="Left"/>
                             </Border>
@@ -271,28 +271,32 @@
 
         <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
 
-        <!-- 모델 한 줄: 이름 · 배지 · 크기/라이선스 · 상태 (목록과 접힌 머리글이 같이 쓴다) -->
+        <!-- 모델 한 줄: 이름 · 배지(권장·용도) · 상태 / 설명 · 출처 / 크기 · 실행 메모리 · 라이선스 (목록과 접힌 머리글이 같이 쓴다) -->
         <DataTemplate x:Key="ModelRowTemplate">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                <Border Grid.Column="1" Background="{DynamicResource AccentSoftBrush}" CornerRadius="5" Padding="5,0"
-                        Margin="6,0,0,0" VerticalAlignment="Center" Visibility="{Binding BadgeVisibility}">
-                    <TextBlock Text="{Binding Badge}" FontSize="11" FontWeight="SemiBold"
-                               Foreground="{DynamicResource AccentTextBrush}"/>
-                </Border>
-                <TextBlock Grid.Column="2" Text="{Binding Detail}" ToolTip="{Binding Detail}" FontSize="12"
-                           Margin="8,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                           Foreground="{DynamicResource SubTextBrush}"/>
-                <TextBlock x:Name="state" Grid.Column="3" Text="{Binding State}" FontSize="12"
-                           FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,0,0,0"
-                           Foreground="{DynamicResource SubTextBrush}"/>
-            </Grid>
+            <StackPanel ToolTip="{Binding Tip}">
+                <!-- 폭이 모자라면 배지가 먼저 줄어든다 (상태는 끝까지 보인다 — 최소 창 폭의 영어 머리글 기준) -->
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    <Border Grid.Column="1" Background="{DynamicResource AccentSoftBrush}" CornerRadius="5" Padding="5,0"
+                            Margin="6,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center"
+                            Visibility="{Binding BadgeVisibility}">
+                        <TextBlock Text="{Binding Badge}" FontSize="11" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                                   Foreground="{DynamicResource AccentTextBrush}"/>
+                    </Border>
+                    <TextBlock x:Name="state" Grid.Column="2" Text="{Binding State}" FontSize="12"
+                               FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,0,0,0"
+                               Foreground="{DynamicResource SubTextBrush}"/>
+                </Grid>
+                <TextBlock Text="{Binding Summary}" FontSize="12" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"
+                           Foreground="{DynamicResource SubTextBrush}" Visibility="{Binding SummaryVisibility}"/>
+                <TextBlock Text="{Binding Detail}" FontSize="12" Margin="0,1,0,0" TextTrimming="CharacterEllipsis"
+                           Foreground="{DynamicResource SubTextBrush}" Visibility="{Binding DetailVisibility}"/>
+            </StackPanel>
             <DataTemplate.Triggers>
                 <DataTrigger Binding="{Binding Ready}" Value="True">
                     <Setter TargetName="state" Property="Foreground" Value="{DynamicResource SuccessBrush}"/>
@@ -300,12 +304,11 @@
             </DataTemplate.Triggers>
         </DataTemplate>
 
-        <!-- 선택한 모델을 보여주는 접기/펴기 머리글 -->
+        <!-- 선택한 모델을 보여주는 접기/펴기 머리글 (내용은 ModelToggle에서 직접 구성한다) -->
         <Style x:Key="ModelHeader" TargetType="ToggleButton">
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-            <Setter Property="ContentTemplate" Value="{StaticResource ModelRowTemplate}"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ToggleButton">
@@ -412,7 +415,9 @@
                 <StackPanel Margin="4,18,20,8">
                     <TextBlock Tag="tab.engine" Style="{StaticResource PageTitle}"/>
 
-                    <Border Background="{DynamicResource FieldBrush}" CornerRadius="10" Margin="0,0,0,8">
+                    <!-- 라이트 테마에서는 FieldBrush가 창 배경과 같은 색이라 테두리로 트랙 모양을 보인다 -->
+                    <Border Background="{DynamicResource FieldBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+                            CornerRadius="10" Margin="0,0,0,8">
                         <UniformGrid Columns="2">
                             <RadioButton x:Name="EmbeddedRadio" Tag="engine.embedded" GroupName="EngineMode"
                                          Style="{StaticResource Segment}" Checked="EngineMode_Changed"/>
@@ -426,15 +431,37 @@
                         <Border Style="{StaticResource Card}">
                             <StackPanel>
                                 <TextBlock Tag="engine.model" Style="{StaticResource CardTitle}"/>
-                                <!-- 접힌 상태: 선택한 모델 한 줄. 누르면 전체 목록이 펼쳐지고, 고르면 다시 접힌다 -->
-                                <ToggleButton x:Name="ModelToggle" Style="{StaticResource ModelHeader}"
-                                              Content="{Binding SelectedItem, ElementName=ModelList}"/>
-                                <ListBox x:Name="ModelList" Style="{StaticResource ModelCards}" Margin="0,4,0,0"
-                                         Visibility="{Binding IsChecked, ElementName=ModelToggle, Converter={StaticResource BoolToVisibility}}"
-                                         SelectionChanged="EmbeddedModel_Changed"
-                                         PreviewMouseLeftButtonUp="ModelList_MouseUp"/>
+                                <!-- 접힌 상태: 선택한 모델 한 줄. 누르면 전체 목록이 펼쳐지고, 고르면 다시 접힌다.
+                                     펼친 동안에는 카드를 숨기고 안내 문구를 보인다 — 선택한 모델은 목록의 강조된 줄로 한 번만 보인다.
+                                     카드는 Collapsed가 아니라 Hidden이라 머리글 높이가 그대로다 (아래 [다운로드] 줄이 움직이지 않는다) -->
+                                <ToggleButton x:Name="ModelToggle" Style="{StaticResource ModelHeader}">
+                                    <Grid>
+                                        <ContentControl Content="{Binding SelectedItem, ElementName=ModelList}"
+                                                        ContentTemplate="{StaticResource ModelRowTemplate}"
+                                                        Focusable="False" IsTabStop="False">
+                                            <ContentControl.Style>
+                                                <Style TargetType="ContentControl">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsChecked, ElementName=ModelToggle}" Value="True">
+                                                            <Setter Property="Visibility" Value="Hidden"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </ContentControl.Style>
+                                        </ContentControl>
+                                        <StackPanel VerticalAlignment="Center"
+                                                    Visibility="{Binding IsChecked, ElementName=ModelToggle, Converter={StaticResource BoolToVisibility}}">
+                                            <TextBlock Tag="engine.model.choose" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                            <TextBlock Tag="engine.model.choose.hint" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"
+                                                       Foreground="{DynamicResource SubTextBrush}"/>
+                                        </StackPanel>
+                                    </Grid>
+                                </ToggleButton>
+                                <!-- 모델 교체·제거로 설정이 옮겨졌는데 새 파일이 아직 없을 때만 보인다 -->
+                                <TextBlock x:Name="ReplacedNotice" Style="{StaticResource Hint}" Margin="0,6,0,0"
+                                           Foreground="{DynamicResource AccentTextBrush}" Visibility="Collapsed"/>
 
-                                <!-- 선택한 모델의 동작 -->
+                                <!-- 선택한 모델의 동작·상태는 목록보다 위에 둔다: 목록(7줄)이 펼쳐져도 [다운로드]와 진행 상태가 첫 화면에 남는다 -->
                                 <StackPanel x:Name="CatalogActions" Margin="0,8,0,0">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
@@ -459,6 +486,24 @@
                                             Margin="8,0,0,0" Click="BrowseCustom_Click"/>
                                 </Grid>
                                 <TextBlock x:Name="DownloadStatus" Style="{StaticResource Hint}"/>
+                                <!-- 선택한 모델의 자동 설정 (읽기 전용) -->
+                                <TextBlock x:Name="ProfileText" Style="{StaticResource Hint}"/>
+                                <!-- 펼친 모델 목록 -->
+                                <ListBox x:Name="ModelList" Style="{StaticResource ModelCards}" Margin="0,8,0,0"
+                                         Visibility="{Binding IsChecked, ElementName=ModelToggle, Converter={StaticResource BoolToVisibility}}"
+                                         SelectionChanged="EmbeddedModel_Changed"
+                                         PreviewMouseLeftButtonUp="ModelList_MouseUp"/>
+                                <!-- 카탈로그에서 빠진 옛 모델 파일 정리 (파일이 있을 때만 보인다) -->
+                                <Grid x:Name="RetiredPanel" Margin="0,8,0,0" Visibility="Collapsed">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="RetiredText" Style="{StaticResource Hint}" Margin="0"
+                                               VerticalAlignment="Center"/>
+                                    <Button Grid.Column="1" Tag="retired.delete" Style="{StaticResource Weak}"
+                                            Margin="8,0,0,0" Click="DeleteRetired_Click"/>
+                                </Grid>
                             </StackPanel>
                         </Border>
 
@@ -469,7 +514,7 @@
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
-                                    <StackPanel VerticalAlignment="Center">
+                                    <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
                                         <TextBlock Tag="engine.binary" Style="{StaticResource Label}"/>
                                         <TextBlock x:Name="BackendInfo" Style="{StaticResource Hint}" Margin="0,3,0,0"/>
                                     </StackPanel>
@@ -493,7 +538,8 @@
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
-                                    <StackPanel VerticalAlignment="Center">
+                                    <!-- 설명이 두 줄로 접혀도 오른쪽 목록 상자와 붙지 않게 간격을 둔다 -->
+                                    <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
                                         <TextBlock Tag="engine.context" Style="{StaticResource Label}"/>
                                         <TextBlock Tag="engine.context.hint" Style="{StaticResource Hint}" Margin="0,3,0,0"/>
                                     </StackPanel>
@@ -505,7 +551,7 @@
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
-                                    <StackPanel VerticalAlignment="Center">
+                                    <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
                                         <TextBlock Tag="engine.idle" Style="{StaticResource Label}"/>
                                         <TextBlock Tag="engine.idle.hint" Style="{StaticResource Hint}" Margin="0,3,0,0"/>
                                     </StackPanel>
@@ -546,6 +592,7 @@
                                             Margin="8,0,0,0" Click="Test_Click"/>
                                 </Grid>
                                 <TextBlock x:Name="ServerStatus" Style="{StaticResource Hint}"/>
+                                <TextBlock Tag="server.privacy" Style="{StaticResource Hint}"/>
 
                                 <Border Style="{StaticResource Divider}"/>
 
@@ -563,11 +610,14 @@
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
-                                    <ComboBox x:Name="ModelBox" Style="{StaticResource Combo}"/>
+                                    <ComboBox x:Name="ModelBox" Style="{StaticResource Combo}"
+                                              SelectionChanged="ServerModel_Changed"/>
                                     <Button Grid.Column="1" Tag="server.refresh" Style="{StaticResource Weak}"
                                             Margin="8,0,0,0" Click="Refresh_Click"/>
                                 </Grid>
                                 <TextBlock Tag="server.model.hint" Style="{StaticResource Hint}"/>
+                                <!-- 선택한 서버 모델의 자동 설정 (읽기 전용) -->
+                                <TextBlock x:Name="ServerProfileText" Style="{StaticResource Hint}"/>
                             </StackPanel>
                         </Border>
                     </StackPanel>
@@ -593,7 +643,7 @@
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
-                                <StackPanel VerticalAlignment="Center">
+                                <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
                                     <TextBlock Tag="target.korean" Style="{StaticResource Label}"/>
                                     <TextBlock Tag="target.korean.tip" Style="{StaticResource Hint}" Margin="0,3,0,0"/>
                                 </StackPanel>
@@ -686,7 +736,8 @@
 
             <!-- 하단 버튼 -->
             <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,6,20,14">
-                <Button Tag="cancel" Style="{StaticResource Weak}" MinWidth="96" IsCancel="True"/>
+                <!-- 창 배경 위의 보조 버튼: FieldBrush(라이트에서 창 배경과 같은 색) 대신 PanelBrush로 버튼 모양을 보인다 -->
+                <Button Tag="cancel" Style="{StaticResource Weak}" Background="{DynamicResource PanelBrush}" MinWidth="96" IsCancel="True"/>
                 <Button Tag="save" Style="{StaticResource Primary}" MinWidth="96" Margin="8,0,0,0"
                         Click="Save_Click" IsDefault="True"/>
             </StackPanel>

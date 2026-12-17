@@ -25,17 +25,91 @@ jobs:
           if ($env:GITHUB_REF.StartsWith('refs/tags/') -and $env:GITHUB_REF_NAME -ne "v$version") { throw 'Tag and project versions must match.' }
           "APP_VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           if (-not (Test-Path "docs/releases/v$version.md")) { throw 'Release notes are missing.' }
+      - name: Check pinned engine hashes
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # 앱은 엔진 zip(llama.cpp 기본 태그, Ollama)을 코드에 적어 둔 SHA-256·크기와 비교한 뒤에만 푼다.
+          # 두 저장소의 릴리스는 immutable이 아니라서 같은 태그의 자산이 바뀔 수 있다. 코드의 값이 틀리면 사용자의 엔진 설치가
+          # 모두 무결성 오류로 막히므로, 릴리스 전에 GitHub 릴리스 API의 digest·크기와 대조한다.
+          function Read-SourceConst([string]$text, [string]$name) {
+            $found = [regex]::Matches($text, '\bconst\s+(?:string|long)\s+' + $name + '\s*=\s*"?([^";\s]+)"?\s*;')
+            if ($found.Count -ne 1) { throw "Cannot read constant $name from the source (matches: $($found.Count))." }
+            $found[0].Groups[1].Value
+          }
+          function Get-ReleaseAsset([string]$repo, [string]$tag, [string]$assetName) {
+            $json = & gh api "repos/$repo/releases/tags/$tag"
+            if ($LASTEXITCODE -ne 0) { throw "Cannot read release $tag of $repo." }
+            $matched = @(($json | ConvertFrom-Json).assets | Where-Object { $_.name -ceq $assetName })
+            if ($matched.Count -ne 1) { throw "$repo $tag has $($matched.Count) assets named $assetName (expected 1)." }
+            $matched[0]
+          }
+          function Assert-PinnedAsset([string]$label, $asset, [string]$sha256, [string]$size) {
+            $expected = 'sha256:' + $sha256.ToLowerInvariant()
+            if ([string]$asset.digest -cne $expected) { throw "$label digest differs. Code: $expected / GitHub: $($asset.digest)" }
+            if ([string]$asset.size -ne $size) { throw "$label size differs. Code: $size / GitHub: $($asset.size)" }
+            Write-Output "$label OK ($($sha256.Substring(0, 12))..., $size bytes)"
+          }
+          $engine = Get-Content 'DeepTranslation/Services/EmbeddedEngine.cs' -Raw -Encoding utf8
+          $ollama = Get-Content 'DeepTranslation/Services/OllamaEngine.cs' -Raw -Encoding utf8
+          $tag = Read-SourceConst $engine 'DefaultTag'
+          if ($tag -cne (Read-SourceConst $engine 'PinnedTag')) { throw "DefaultTag ($tag) and PinnedTag differ in EmbeddedEngine.cs." }
+          foreach ($build in @(@('vulkan', 'Vulkan'), @('cpu', 'Cpu'))) {
+            $asset = Get-ReleaseAsset 'ggml-org/llama.cpp' $tag "llama-$tag-bin-win-$($build[0])-x64.zip"
+            Assert-PinnedAsset "llama.cpp $tag $($build[0])" $asset (Read-SourceConst $engine "Pinned$($build[1])Sha256") (Read-SourceConst $engine "Pinned$($build[1])Size")
+          }
+          $ollamaTag = Read-SourceConst $ollama 'OllamaVersion'
+          $asset = Get-ReleaseAsset 'ollama/ollama' $ollamaTag 'ollama-windows-amd64.zip'
+          Assert-PinnedAsset "ollama $ollamaTag" $asset (Read-SourceConst $ollama 'OllamaZipSha256') (Read-SourceConst $ollama 'OllamaZipSize')
       - name: Build with .NET 8 and Inno Setup
         shell: pwsh
-        run: ./build.ps1 -Installer
+        run: |
+          $log = Join-Path $env:RUNNER_TEMP 'build-output.txt'
+          ./build.ps1 -Installer *>&1 | Tee-Object -FilePath $log
+          # setup.iss는 Korean.isl을 못 찾으면 오류 없이 경고(#pragma warning)만 내고 영어 전용 설치 프로그램을 만든다.
+          # 한국어 사용자용 릴리스에서는 허용하지 않는다. 러너의 Inno Setup 설치 경로를 가정하지 않고 ISCC 출력으로 판단한다.
+          if (Select-String -LiteralPath $log -Pattern 'Korean\.isl not found' -Quiet) {
+            throw 'Inno Setup could not find Korean.isl, so the installer would be English-only. Check the Inno Setup installation on the runner image.'
+          }
       - name: Validate packaged application
         shell: pwsh
         run: |
           $test = Start-Process dist/DeepTranslation.exe -ArgumentList '--selftest', '--no-llm', '--out', 'dist/self-test.txt' -Wait -PassThru -WindowStyle Hidden
           Get-Content dist/self-test.txt
           if ($test.ExitCode -ne 0) { throw 'Application self-test failed.' }
-          $files = @('dist/DeepTranslation.exe', "dist/DeepTranslation-Setup-$env:APP_VERSION.exe")
+          # 라이선스 문서도 릴리스 자산으로 올린다 (저장소 루트의 파일을 dist로 복사)
+          Copy-Item -LiteralPath 'LICENSE', 'THIRD-PARTY-NOTICES.txt' -Destination dist
+          # SHA256SUMS.txt: 앱(UpdateChecker)이 업데이트 설치 전에 읽는 파일이다. 형식은 한 줄에 "<소문자 SHA-256>  <파일명>".
+          $files = @('dist/DeepTranslation.exe', "dist/DeepTranslation-Setup-$env:APP_VERSION.exe", 'dist/LICENSE', 'dist/THIRD-PARTY-NOTICES.txt')
           Get-FileHash -LiteralPath $files -Algorithm SHA256 | ForEach-Object { '{0}  {1}' -f $_.Hash.ToLowerInvariant(), [IO.Path]::GetFileName($_.Path) } | Set-Content dist/SHA256SUMS.txt -Encoding ascii
+      - name: Check checksum file against the application's rules
+        shell: pwsh
+        run: |
+          # 앱은 릴리스에서 "DeepTranslation-Setup-*.exe" 자산을 찾고, SHA256SUMS.txt에서 같은 이름의 줄을 찾는다.
+          # 파일 이름을 바꾸거나 형식이 달라지면 업데이트 설치가 막히므로 올리기 전에 여기서 막는다.
+          # 앱은 태그에서 버전을 읽고(Version.TryParse), "DeepTranslation-Setup-*.exe" 자산 중 첫 번째를 설치 파일로 쓴다.
+          $installer = "DeepTranslation-Setup-$env:APP_VERSION.exe"
+          $parsed = $null
+          if (-not [version]::TryParse($env:APP_VERSION, [ref]$parsed)) { throw "Project version is not a valid version number: $env:APP_VERSION" }
+          # dist에는 Inno Setup이 실제로 만든 설치 파일이 정확히 하나, 예상한 이름으로 있어야 한다 (artifact 업로드와 앱의 자산 선택이 이 이름에 기댄다)
+          $installers = @(Get-ChildItem dist -File -Filter 'DeepTranslation-Setup-*.exe')
+          if ($installers.Count -ne 1 -or $installers[0].Name -cne $installer) { throw "Expected exactly one installer named $installer in dist, found: $($installers.Name -join ', ')" }
+          # 앱은 SHA256SUMS.txt의 파일 이름을 대소문자 구분(Ordinal)으로 비교한다 — 여기서도 같은 규칙으로 읽는다 (PowerShell 기본 해시테이블은 구분하지 않는다)
+          $entries = [hashtable]::new([StringComparer]::Ordinal)
+          foreach ($line in (Get-Content dist/SHA256SUMS.txt)) {
+            if ($line -cmatch '^([0-9a-f]{64})  (\S.*)$') {
+              if ($entries.ContainsKey($Matches[2])) { throw "Duplicate entry in SHA256SUMS.txt: $($Matches[2])" }
+              $entries[$Matches[2]] = $Matches[1]
+            }
+            else { throw "Malformed line in SHA256SUMS.txt: $line" }
+          }
+          foreach ($name in @('DeepTranslation.exe', $installer, 'LICENSE', 'THIRD-PARTY-NOTICES.txt')) {
+            if (-not $entries.ContainsKey($name)) { throw "SHA256SUMS.txt has no entry for $name" }
+            $actual = (Get-FileHash -LiteralPath "dist/$name" -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($entries[$name] -cne $actual) { throw "SHA256SUMS.txt hash does not match dist/$name" }
+          }
+          Write-Output "SHA256SUMS.txt OK ($($entries.Count) entries)"
       - uses: actions/upload-artifact@v4
         with:
           name: DeepTranslation-windows
@@ -43,6 +117,8 @@ jobs:
             dist/DeepTranslation.exe
             dist/DeepTranslation-Setup-*.exe
             dist/SHA256SUMS.txt
+            dist/LICENSE
+            dist/THIRD-PARTY-NOTICES.txt
       - name: Publish GitHub Release
         shell: pwsh
         env:
@@ -50,10 +126,26 @@ jobs:
         run: |
           $version = $env:APP_VERSION
           $tag = "v$version"
+          # 앱이 찾는 두 자산(설치 파일, SHA256SUMS.txt)이 릴리스에 있는지 확인한다. 없으면 업데이트 설치가 막히므로 실패시킨다.
+          function Assert-ReleaseAssets([string]$releaseTag) {
+            $names = @(& gh release view $releaseTag --json assets --jq '.assets[].name')
+            if ($LASTEXITCODE -ne 0) { throw "Cannot read the assets of release $releaseTag." }
+            foreach ($required in @("DeepTranslation-Setup-$version.exe", 'SHA256SUMS.txt')) {
+              if ($names -cnotcontains $required) { throw "Release $releaseTag is missing asset: $required" }
+            }
+          }
           & gh release view $tag --json tagName 2>$null
-          if ($LASTEXITCODE -eq 0) { Write-Output "Release $tag already exists; leaving it unchanged."; exit 0 }
-          $files = @('dist/DeepTranslation.exe', "dist/DeepTranslation-Setup-$version.exe", 'dist/SHA256SUMS.txt')
+          if ($LASTEXITCODE -eq 0) {
+            # 이미 올라간 릴리스는 건드리지 않되, 필수 자산이 빠져 있으면 조용히 넘어가지 않는다
+            Assert-ReleaseAssets $tag
+            Write-Output "Release $tag already exists with the required assets; leaving it unchanged."
+            exit 0
+          }
+          $files = @('dist/DeepTranslation.exe', "dist/DeepTranslation-Setup-$version.exe", 'dist/SHA256SUMS.txt', 'dist/LICENSE', 'dist/THIRD-PARTY-NOTICES.txt')
           $releaseArgs = @('release', 'create', $tag) + $files + @('--target', $env:GITHUB_SHA, '--title', ('Deep Translation ' + $tag), '--notes-file', "docs/releases/$tag.md")
 
           & gh @releaseArgs
           if ($LASTEXITCODE -ne 0) { throw 'Release publication failed.' }
+
+          # 방금 만든 릴리스에도 같은 확인을 한다
+          Assert-ReleaseAssets $tag

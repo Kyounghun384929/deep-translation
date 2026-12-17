@@ -9,8 +9,50 @@ namespace DeepTranslation.Services;
 
 public class LmStudioException : Exception
 {
-    public LmStudioException(string message) : base(message) { }
+    /// <summary>내장 모델이 다운로드되지 않았거나 지정된 GGUF 파일이 없어서 실패했는지 여부.</summary>
+    public bool IsMissingModel { get; }
+
+    /// <summary>모델이 빈 번역 결과를 반환해 실패했는지 여부.</summary>
+    public bool IsEmptyOutput { get; init; }
+
+    public LmStudioException(string message, bool isMissingModel = false) : base(message) =>
+        IsMissingModel = isMissingModel;
+
     public LmStudioException(string message, Exception inner) : base(message, inner) { }
+}
+
+/// <summary>
+/// 번역 응답이 어떻게 끝났는지. Complete가 아니면 번역문은 보여 주되 "불완전한 결과"로 표시하고 응답 캐시에는 저장하지 않는다.
+/// 판정 규칙은 StreamOutcome.Classify 한 곳에 있다.
+/// </summary>
+public enum TranslationEnd
+{
+    /// <summary>정상 종료 신호(length 외의 finish_reason 또는 [DONE])를 받았다.</summary>
+    Complete,
+    /// <summary>출력 길이 한도에 닿아 잘렸다 (finish_reason == "length").</summary>
+    TruncatedByLimit,
+    /// <summary>정상 종료 신호 없이 스트림이 끝났다 (연결 끊김·서버 종료 등).</summary>
+    Interrupted,
+}
+
+/// <summary>
+/// 스트림이 끝난 방식. BadChunks(파싱하지 못한 청크 수)와 ReadError(본문을 받은 뒤 읽기 중 난 연결 오류)는
+/// 로그·자체 검사용이며, 정상 종료 신호가 있으면 사용자에게 경고하지 않는다.
+/// </summary>
+public sealed record StreamOutcome(string? FinishReason, bool DoneReceived, int BadChunks, Exception? ReadError = null)
+{
+    public TranslationEnd End => Classify(FinishReason, DoneReceived);
+
+    public bool ReadFailed => ReadError != null;
+
+    /// <summary>
+    /// 종료 신호 조합 → 판정 (순수 함수). "length"는 [DONE]이 뒤따라도 잘림이다(llama-server가 그렇게 보낸다).
+    /// length 외의 finish_reason(stop 등)이나 [DONE]만 있으면 정상이고, 둘 다 없으면 끊김이다.
+    /// </summary>
+    public static TranslationEnd Classify(string? finishReason, bool doneReceived) =>
+        finishReason == "length" ? TranslationEnd.TruncatedByLimit
+        : !string.IsNullOrEmpty(finishReason) || doneReceived ? TranslationEnd.Complete
+        : TranslationEnd.Interrupted;
 }
 
 /// <summary>OpenAI 호환 서버(LM Studio·Ollama·llama-server·vLLM 등)와 통신하는 클라이언트.</summary>
@@ -63,6 +105,22 @@ public sealed class LmStudioClient
             ModelsCache[root] = (new List<string>(result), Environment.TickCount64);
         }
         return result;
+    }
+
+    /// <summary>
+    /// 30초 캐시에 목록이 있을 때만 사본을 돌려준다 (네트워크 호출 없음). 없거나 만료됐으면 null.
+    /// 응답 캐시 조회 전에 "지금 답할 모델"을 지연 없이 알아보는 데 쓴다.
+    /// </summary>
+    public List<string>? TryGetCachedModels(string baseUrl)
+    {
+        string root = NormalizeBaseUrl(baseUrl);
+        lock (ModelsCacheSync)
+        {
+            return ModelsCache.TryGetValue(root, out var cached) &&
+                   Environment.TickCount64 - cached.Tick <= ModelsCacheTtl.TotalMilliseconds
+                ? new List<string>(cached.Models)
+                : null;
+        }
     }
 
     private async Task<List<string>> FetchModelsAsync(string root, string? apiKey, CancellationToken ct)
@@ -134,7 +192,7 @@ public sealed class LmStudioClient
         AddApiKey(req, apiKey);
         using var resp = await Http.SendAsync(req, ct);
         if (resp.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
-            throw new LmStudioException($"서버가 요청을 거부했습니다 (HTTP {(int)resp.StatusCode}). 설정의 API 키를 확인하세요.");
+            throw new LmStudioException(UiText.Format("err.server_auth", (int)resp.StatusCode));
         resp.EnsureSuccessStatusCode();
         return await resp.Content.ReadAsStringAsync(ct);
     }
@@ -145,8 +203,8 @@ public sealed class LmStudioClient
             req.Headers.TryAddWithoutValidation("Authorization", "Bearer " + apiKey.Trim());
     }
 
-    /// <summary>스트리밍 채팅 완성 요청. 토큰이 도착할 때마다 onDelta를 호출한다.</summary>
-    public async Task StreamChatAsync(string baseUrl, string model, string systemPrompt, string userText,
+    /// <summary>스트리밍 채팅 완성 요청. 토큰이 도착할 때마다 onDelta를 호출하고, 스트림이 끝난 방식을 돌려준다.</summary>
+    public async Task<StreamOutcome> StreamChatAsync(string baseUrl, string model, string systemPrompt, string userText,
         ModelProfile sampling, Action<string> onDelta, CancellationToken ct, string? apiKey = null, int? maxTokens = null)
     {
         string root = NormalizeBaseUrl(baseUrl);
@@ -190,12 +248,29 @@ public sealed class LmStudioClient
                 string body = "";
                 try { body = await resp.Content.ReadAsStringAsync(ct); } catch { }
                 string hint = resp.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden
-                    ? "설정의 API 키를 확인하세요.\n" : "";
-                throw new LmStudioException($"번역 서버 오류 (HTTP {(int)resp.StatusCode})\n{hint}{ExtractErrorMessage(body)}");
+                    ? UiText.Get("err.server_apikey_hint") : "";
+                throw new LmStudioException(UiText.Format("err.server_http", (int)resp.StatusCode, hint, ExtractErrorMessage(body)));
             }
 
             await using var stream = await resp.Content.ReadAsStreamAsync(ct);
             using var reader = new StreamReader(stream);
+            return await ReadStreamAsync(reader, onDelta, ct);
+        }
+    }
+
+    /// <summary>
+    /// SSE 본문을 줄 단위로 읽어 delta.content를 onDelta로 넘기고 종료 방식을 돌려준다 (네트워크 없이 시험할 수 있게 분리).
+    /// 서버가 보낸 오류 JSON은 LmStudioException으로 던진다. 파싱하지 못한 청크는 세어 두고 건너뛴다.
+    /// 본문을 한 번 이상 받은 뒤 연결이 끊겨 읽기 오류(IOException)가 나면 예외 대신 "종료 신호 없음"으로 끝내고 오류는 ReadError에 담는다
+    /// (받은 번역문을 잃지 않고 "끊겼을 수 있음"으로 표시하기 위함). 본문이 없으면 예외 그대로 전파한다.
+    /// </summary>
+    internal static async Task<StreamOutcome> ReadStreamAsync(TextReader reader, Action<string> onDelta, CancellationToken ct)
+    {
+        string? finishReason = null;
+        bool done = false, gotContent = false;
+        int badChunks = 0;
+        try
+        {
             while (true)
             {
                 ct.ThrowIfCancellationRequested();
@@ -203,30 +278,48 @@ public sealed class LmStudioClient
                 if (line == null) break;
                 if (!line.StartsWith("data:", StringComparison.Ordinal)) continue;
                 var data = line[5..].Trim();
-                if (data == "[DONE]") break;
-                try
+                if (data.Length == 0) continue;
+                if (data == "[DONE]") { done = true; break; }
+
+                JsonNode? node;
+                try { node = JsonNode.Parse(data); }
+                catch (JsonException) { badChunks++; continue; } // 잘린 청크는 건너뛰되 센다
+                if (node is not JsonObject obj) { badChunks++; continue; }
+
+                if (obj["error"] is { } err)
                 {
-                    var node = JsonNode.Parse(data);
-                    if (node?["error"] is { } err)
-                    {
-                        string msg = err is JsonValue v && v.TryGetValue<string>(out var s)
-                            ? s : err["message"]?.GetValue<string>() ?? err.ToJsonString();
-                        throw new LmStudioException("번역 서버 오류: " + msg);
-                    }
-                    var delta = node?["choices"]?[0]?["delta"]?["content"]?.GetValue<string>();
-                    if (!string.IsNullOrEmpty(delta)) onDelta(delta);
+                    string msg = AsString(err) ?? AsString(err["message"]) ?? err.ToJsonString();
+                    throw new LmStudioException(UiText.Format("err.server_msg", msg));
                 }
-                catch (JsonException)
+
+                if (obj["choices"] is JsonArray { Count: > 0 } choices && choices[0] is JsonObject choice)
                 {
-                    // 잘린 청크는 무시
+                    var delta = AsString((choice["delta"] as JsonObject)?["content"]);
+                    if (!string.IsNullOrEmpty(delta))
+                    {
+                        gotContent = true;
+                        onDelta(delta);
+                    }
+                    // 종료 사유는 마지막 청크에 온다 (null이거나 문자열이 아니면 없는 것으로 본다)
+                    var reason = AsString(choice["finish_reason"]);
+                    if (!string.IsNullOrEmpty(reason)) finishReason = reason;
                 }
             }
         }
+        catch (IOException ex) when (!ct.IsCancellationRequested && gotContent)
+        {
+            return new StreamOutcome(finishReason, done, badChunks, ReadError: ex);
+        }
+        return new StreamOutcome(finishReason, done, badChunks);
     }
+
+    // 문자열 값만 꺼낸다 (null·숫자 등 다른 형식이면 null — GetValue<string>처럼 예외를 던지지 않는다)
+    private static string? AsString(JsonNode? node) =>
+        node is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
 
     private static string ExtractErrorMessage(string body)
     {
-        if (string.IsNullOrWhiteSpace(body)) return "(응답 본문 없음)";
+        if (string.IsNullOrWhiteSpace(body)) return UiText.Get("err.empty_response");
         try
         {
             var err = JsonNode.Parse(body)?["error"];
@@ -241,10 +334,5 @@ public sealed class LmStudioClient
         return body.Length > 300 ? body[..300] : body;
     }
 
-    private static string ConnectionHelp(string baseUrl) =>
-        $"번역 서버({baseUrl})에 연결할 수 없습니다.\n\n" +
-        "1. 서버(LM Studio·Ollama 등)가 실행 중인지 확인하세요.\n" +
-        "2. 설정의 서버 주소를 확인하세요.\n" +
-        "   (LM Studio: http://localhost:1234 · Ollama: http://localhost:11434)\n" +
-        "3. 채팅용 모델이 준비되어 있는지 확인하세요.";
+    private static string ConnectionHelp(string baseUrl) => UiText.Format("err.server_connect", baseUrl);
 }
