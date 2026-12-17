@@ -2,122 +2,173 @@
 
 [English](../README.md) | **한국어**
 
-텍스트를 선택하고 **Ctrl+C, C**(빠르게 두 번) — 어디서든 번역 팝업이 뜨는 Windows 번역기.
-번역은 PC 안의 로컬 LLM이 하므로 텍스트가 인터넷으로 나가지 않습니다.
+어디서나 텍스트를 선택하고 **Ctrl+C, C**(빠르게 두 번)를 누르면 PC 안의 로컬 LLM이 번역해 팝업으로 보여 주는 Windows 트레이 번역기입니다.
+내장 엔진을 쓰면 원문이 PC 밖으로 나가지 않습니다.
 
 [![Latest release](https://img.shields.io/github/v/release/Kyounghun384929/deep-translation)](https://github.com/Kyounghun384929/deep-translation/releases/latest)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](../LICENSE)
 
 <p align="center">
-  <img src="translation.png" alt="번역 팝업" width="460">
-  <img src="settings.png" alt="설정" width="480">
+  <img src="translation.ko.png" alt="Deep Translation 번역 팝업: 영어 원문을 한국어로 번역한 화면과 다시 번역·복사 버튼" width="460">
+  <img src="settings.ko.png" alt="Deep Translation 설정 창의 번역 엔진 탭: 내장 엔진 모델 목록과 다운로드 상태" width="480">
 </p>
 
-- 별도 프로그램 없이 동작. 모델은 설정에서 1회 다운로드
-- 기본 **모든 언어 → 한국어**, 원문이 한국어면 → 영어 (팝업에서 바로 변경 가능)
-- 결과가 실시간으로 스트리밍 표시. 원문을 고치면 자동으로 다시 번역
-- 단축키 변경, 용어집, 라이트/다크 테마, Windows 시작 시 자동 실행
-- 쓰지 않을 때(기본 5분)는 엔진을 내려 RAM/VRAM 회수
-- 외부 OpenAI 호환 서버(LM Studio·Ollama·llama.cpp·vLLM)로 전환 가능
+- 별도 프로그램 없이 바로 쓸 수 있습니다. 설정에서 모델을 한 번만 받으면 됩니다.
+- 기본은 **모든 언어 → 한국어**, 원문이 한국어이면 **영어**로 번역합니다. 팝업에서 바로 바꿀 수 있습니다.
+- 번역 결과가 스트리밍으로 나오며, 원문을 고치면 자동으로 다시 번역합니다.
+- 단축키 변경, 용어집, 라이트·다크·시스템 테마, Windows 시작 시 자동 실행(기본 꺼짐)을 지원합니다.
+- 쓰지 않을 때(기본 5분)는 엔진을 내려 RAM과 VRAM을 비웁니다. 번역이 진행되는 동안에는 내리지 않습니다.
+- 원하면 외부 OpenAI 호환 서버(LM Studio, Ollama, llama.cpp, vLLM)로 전환할 수 있습니다.
 
 ## 설치
 
-[Releases](https://github.com/Kyounghun384929/deep-translation/releases/latest)에서
-`DeepTranslation-Setup-<버전>.exe`를 받아 실행합니다. 설치 없이 쓰려면 `DeepTranslation.exe`를 실행하면 됩니다.
+[Releases](https://github.com/Kyounghun384929/deep-translation/releases/latest) 페이지에서 설치 파일을 받아 실행하세요. 각 릴리스에는 파일 5개가 올라갑니다.
 
-코드 서명이 없어 SmartScreen 경고가 뜨면 **추가 정보 → 실행**을 누릅니다.
+| 파일 | 용도 |
+|---|---|
+| `DeepTranslation-Setup-<버전>.exe` | 일반 사용자용 설치 프로그램 |
+| `DeepTranslation.exe` | 설치 없이 바로 실행하는 단일 파일 |
+| `SHA256SUMS.txt` | 릴리스 파일의 SHA-256 체크섬 목록 |
+| `LICENSE` | 앱 라이선스 원문 (Apache License 2.0) |
+| `THIRD-PARTY-NOTICES.txt` | 포함되거나 내려받는 구성요소와 모델의 라이선스 안내 |
+
+- **SmartScreen 경고**: 실행 파일에 코드 서명이 없습니다. Windows SmartScreen 경고가 뜨면 **추가 정보 → 실행**을 누르세요.
+- **설치 프로그램 옵션**: 한국어와 영어를 지원하며(Windows 표시 언어에 맞춰 자동 선택), **Windows 시작 시 자동 실행**은 기본으로 꺼져 있습니다.
+- **제거 시 동작**: 앱이 실행 중이면 제거가 막히며, 트레이 아이콘에서 먼저 **종료**해야 합니다(조용한 제거 `/SILENT`도 실행 중이면 중단됩니다). 제거할 때 설정과 내려받은 모델·엔진 데이터를 지울지 묻고, 기본 선택은 **유지**입니다(`/SILENT`도 유지). 데이터를 삭제하면 `%APPDATA%\DeepTranslation`과 `%LOCALAPPDATA%\DeepTranslation`이 지워지며, 그 밖에 있는 사용자 GGUF 파일은 건드리지 않습니다.
 
 ### 시스템 요구 사항
 
-| | 최소 | 권장 |
+| 항목 | 최소 | 권장 |
 |---|---|---|
 | OS | Windows 10/11 x64 | Windows 11 x64 |
-| RAM | 8 GB (1.5B 모델 기준) | 16 GB |
-| GPU | 없어도 됨 (CPU 동작) | Vulkan 지원 GPU, VRAM 6 GB 이상 |
-| 디스크 | 2 GB | 6 GB (7B 모델 여유분) |
+| RAM | 8 GB (작은 모델 기준) | 16 GB |
+| GPU | 없어도 동작 (CPU 실행, 느림) | Vulkan 지원 GPU (VRAM 6 GB 이상) |
+| 디스크 | 2 GB | 6 GB (7B 모델 여유 공간) |
 
-GPU가 없어도 동작하지만 눈에 띄게 느립니다. 모델별 실행 중 필요 메모리(모델 파일 + 기본 8K 컨텍스트 기준 대략치):
-
-| 모델 | 다운로드 | 실행 중 RAM/VRAM |
-|---|---|---|
-| HyperCLOVA X SEED 1.5B | 1.1 GB | 약 2 GB |
-| Hy-MT3 1.8B | 1.3 GB | 약 2 GB |
-| EXAONE 3.5 2.4B | 1.6 GB | 약 2.5 GB |
-| Qwen3 4B / Qwen3.5 4B | 2.5–2.7 GB | 약 4 GB |
-| Gemma 4 E4B | 5.0 GB | 약 6.5 GB |
-| Hy-MT3 7B | 5.1 GB | 약 6.5 GB |
+RAM이 8 GB 이하이거나 GPU가 없는 PC에서는 가장 작은 모델인 **Hy-MT3 1.8B**부터 시작하세요. 메모리가 부족하면 엔진 시작에 실패합니다(크기 기준 안내이며 번역 품질 비교가 아닙니다).
 
 ## 시작하기
 
-1. 트레이 아이콘 우클릭 → **설정** → **번역 엔진** → 모델 카드 선택 → **다운로드** (기본 Qwen3.5 4B, 2.7 GB)
-2. 텍스트를 선택하고 **Ctrl+C, C**
+처음 실행하면 화면 언어가 Windows 표시 언어를 따릅니다(한국어 Windows에서는 한국어, 그 밖은 영어. **설정 → 일반**에서 변경 가능). 받아 둔 모델이 없으면 설정 창의 **번역 엔진** 탭이 자동으로 열립니다(Windows 시작으로 자동 실행됐을 때는 열리지 않습니다).
 
-첫 번역 때 번역 엔진(약 33 MB)을 자동으로 받습니다. GPU가 없으면 CPU로 동작합니다.
-GPU 드라이버를 업데이트한 뒤에는 설정 → 번역 엔진의 **GPU 다시 시도**를 누르세요.
+1. **설정 → 번역 엔진**에서 모델을 하나 고르고 **다운로드**를 누릅니다(기본: Qwen3.5 4B, 2.6 GB).
+2. 번역할 텍스트를 선택하고 **Ctrl+C, C**(Ctrl+C를 빠르게 두 번)를 누릅니다.
 
-## 모델
+첫 번역 때 내장 번역 엔진(`llama.cpp`, 약 33 MB)을 자동으로 내려받습니다. Vulkan GPU로 먼저 실행하고, 실패하면 CPU로 전환합니다. GPU 드라이버를 업데이트한 뒤 다시 시도하려면 **설정 → 번역 엔진**에서 **GPU 다시 시도**를 누르세요(CPU로 전환된 상태일 때 나타납니다).
 
-모든 모델은 4비트 GGUF(Q4_K_M)로 실행됩니다. 설정 → 번역 엔진에서 고릅니다.
-샘플링 값과 프롬프트 방식은 각 모델 카드의 권장값을 바탕으로 모델마다 자동 적용됩니다
-(이름이 맞으면 내 GGUF 파일·외부 서버 모델도 같습니다).
-
-| 모델 | 이런 경우에 | 비고 |
-|---|---|---|
-| **Qwen3.5 4B** (기본) | 범용, 가장 넓은 언어 지원 | "201개 언어 및 방언" 지원 ([Qwen](https://huggingface.co/Qwen/Qwen3.5-4B)). Apache 2.0 |
-| **Hy-MT3 7B** | 최고 번역 품질 | Tencent 번역 전용 모델, "102개 언어 지원" ([Hy-MT3](https://huggingface.co/tencent/Hy-MT3-7B)). Apache 2.0 |
-| **Hy-MT3 1.8B** | 적은 메모리로 번역 품질 | Hy-MT3 소형판, 같은 102개 언어. Tencent 평가에서 일반·실사용 문장 번역 기준 같은 크기의 Hy-MT2보다 우수 ([Hy-MT3](https://huggingface.co/tencent/Hy-MT3-1.8B)). Apache 2.0 |
-| **Gemma 4 E4B** | 높은 범용 품질 | Google, "140개 이상 언어", 유효 파라미터 4.5B ([Gemma 4](https://huggingface.co/google/gemma-4-E4B-it)). Apache 2.0 |
-| **Qwen3 4B Instruct** | Qwen3.5 대안 | 이전 세대 Qwen ([Qwen](https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507)). Apache 2.0 |
-| **EXAONE 3.5 2.4B** | 저사양 PC에서 한↔영 | LG AI연구원, "영어·한국어" 이중 언어 ([EXAONE](https://huggingface.co/LGAI-EXAONE/EXAONE-3.5-2.4B-Instruct)). **비상업 라이선스** |
-| **HyperCLOVA X SEED 1.5B** | 최소 메모리, 한국어 중심 | NAVER, "한국어와 한국 문화"에 최적화 ([HyperCLOVA X](https://huggingface.co/naver-hyperclovax/HyperCLOVAX-SEED-Text-Instruct-1.5B)). 자체 라이선스로 상업 이용 가능 |
-
-라이선스 조건은 설정 창에도 표시됩니다. 상업적으로 쓰기 전에 확인하세요.
-
-### 내 GGUF 파일 사용
-
-LM Studio에서 이미 받은 모델이 있으면 설정 → 번역 엔진에서 **내 GGUF 파일**을 고르고 `.gguf` 파일을
-선택하세요. LM Studio 모델 폴더(`%USERPROFILE%\.lmstudio\models`)가 먼저 열립니다. 파일은 복사 없이
-그대로 실행되고, 추가 다운로드가 없습니다. 앱은 이 파일을 지우지 않습니다.
-
-### 엔진 버전
-
-내장 엔진은 검증된 llama.cpp 빌드로 고정되어 있습니다. 설정 → 번역 엔진의 **업데이트 확인**으로
-GitHub의 최신 Windows Vulkan 빌드를 설치합니다. **기본 버전으로 되돌리기**로 원래대로 돌아갑니다.
-컨텍스트 길이(4K–32K)도 같은 곳에서 정합니다.
+Windows 스마트 앱 컨트롤이 켜진 PC에서는 서명된 `Ollama` 엔진을 자동으로 내려받아 사용합니다(약 1.4 GB 다운로드, 설치 후 약 119 MB 보관).
 
 ## 사용법
 
 | 동작 | 방법 |
 |---|---|
-| 번역 | 텍스트 선택 후 **Ctrl+C, C** (설정에서 변경 가능) |
-| 대상 언어 변경 | 팝업의 "번역 →" 드롭다운 |
-| 다시 번역 | 원문 수정, 또는 **Ctrl+Enter** |
+| 선택한 텍스트 번역 | 텍스트 선택 후 **Ctrl+C, C** (**설정 → 단축키**에서 변경 및 **두 번 눌러 실행** 선택 가능) |
+| 대상 언어 변경 | 팝업의 **번역 →** 드롭다운 (기본 언어는 **설정 → 번역**에서 지정) |
+| 원문 수정·다시 번역 | 원문을 고치면 자동 재번역. **다시 번역** 버튼 또는 **Ctrl+Enter**로 캐시를 무시하고 새로 생성 |
 | 번역문 복사 | **복사** 버튼 |
-| 창 닫기 | **Esc** 또는 창 밖 클릭 (📌 고정 시 유지) |
-| 직접 입력 번역 | 트레이 아이콘 더블클릭 |
-| 용어집 | 설정 → 용어집에 `원어 = 번역어` 한 줄씩 |
-| 업데이트 | 하루 1회 자동 확인, 또는 트레이 우클릭 → **업데이트 확인** |
+| 창 고정·닫기 | **📌** 버튼으로 고정. **Esc**로 닫고, 창 밖을 클릭했을 때 닫을지는 **설정 → 일반**에서 정합니다 |
+| 직접 입력 번역 | 트레이 아이콘 더블클릭, 또는 트레이 우클릭 → **번역 창 열기** |
+| 용어집 | **설정 → 번역 → 용어집**에 한 줄에 하나씩 `원어 = 번역어` 입력 |
+| 앱 업데이트 | 하루 1회 자동 확인(기본 켜짐), 또는 트레이 우클릭 → **앱 업데이트 확인** |
 
-## 외부 서버 연동
+트레이 아이콘을 우클릭하면 **번역 창 열기**, **앱 업데이트 확인**, **설정**, **Windows 시작 시 자동 실행**, **종료** 메뉴를 쓸 수 있습니다. **설정 → 일반**에서 **언어**, **테마**(시스템 기본·라이트·다크), **번역 창을 마우스 커서 근처에 표시**, **Windows 시작 시 자동 실행**, **앱 새 버전 자동 확인 (하루 1회)**을 바꿀 수 있습니다.
 
-설정에서 엔진을 **외부 서버**로 바꾸면 직접 띄운 서버를 쓸 수 있습니다.
+**유휴 시 메모리 회수**(**설정 → 번역 엔진**)는 기본 5분 후이며 사용 안 함, 3분 후, 5분 후, 10분 후 중 고를 수 있습니다. 번역이 진행 중일 때는 엔진을 내리지 않고, 유휴 상태로 내려간 뒤에는 다음 번역 때 다시 올립니다.
 
-검증된 서버는 [LM Studio](https://lmstudio.ai/)뿐입니다. 개발자(Developer) 탭에서 서버를 켜고
-**LM Studio** 프리셋 또는 **자동 찾기**를 누르세요. 끝에 `/v1`이 붙은 주소를 붙여 넣어도 됩니다.
-그 외 OpenAI 호환 서버(Ollama·llama.cpp·vLLM)도 프리셋이 있지만 확인되지 않았습니다.
-인증이 필요한 서버는 설정의 **API 키** 란에 입력합니다.
+## 모델
 
-## 알려진 문제
+내장 모델은 모두 4비트 GGUF(`Q4_K_M`) 파일이며 **설정 → 번역 엔진**에서 고릅니다. 용량은 Windows 탐색기와 같은 2^30 바이트 기준 GB입니다. 실행 메모리는 기본 컨텍스트 8K 기준 **추정값**이며 직접 측정한 값이 아닙니다. 지원 언어 수는 각 모델 카드의 설명을 따릅니다.
 
-| 증상 | 설명 |
+| 모델 | 다운로드 | 실행 메모리 (추정) | 용도·특징 | 라이선스 | GGUF 출처 |
+|---|---|---|---|---|---|
+| **Qwen3.5 4B** (기본, 권장) | 2.6 GB | 약 4 GB | 범용. 201개 언어·방언 지원 ([Qwen](https://huggingface.co/Qwen/Qwen3.5-4B) 모델 카드) | Apache-2.0 | unsloth (제3자 변환) |
+| **Hy-MT3 7B** | 4.8 GB | 약 6.5 GB | 번역 전용, 102개 언어 ([Hy-MT3](https://huggingface.co/tencent/Hy-MT3-7B) 모델 카드). 목록에서 가장 큰 크기 | Apache-2.0 | Tencent (직접 배포) |
+| **Hy-MT3 1.8B** | 1.3 GB | 약 2 GB | 번역 전용, 102개 언어 ([Hy-MT3](https://huggingface.co/tencent/Hy-MT3-1.8B) 모델 카드). 적은 메모리 사용 | Apache-2.0 | Tencent (직접 배포) |
+| **Qwen3 4B Instruct (2507)** | 2.3 GB | 약 4 GB | 범용, 이전 세대 Qwen ([Qwen](https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507) 모델 카드) | Apache-2.0 | unsloth (제3자 변환) |
+| **Gemma 4 E4B** | 4.6 GB | 약 6.5 GB | Google 범용 모델, 140개 이상 언어 ([Gemma 4](https://huggingface.co/google/gemma-4-E4B-it) 모델 카드) | Apache-2.0 | unsloth (제3자 변환) |
+
+이전 버전에서 EXAONE 3.5 2.4B나 HyperCLOVA X SEED 1.5B를 골랐던 사용자는 **Hy-MT3 1.8B**로 자동 전환되며 설정 창에 안내가 뜹니다. 이미 받아 둔 해당 모델 파일은 아래 **내 GGUF 파일**에서 직접 선택해 계속 쓸 수 있습니다.
+
+### 모델 다운로드와 관리
+
+- **고정 주소와 검증**: 모든 모델은 Hugging Face의 특정 커밋에 고정된 주소에서 받으며, 다운로드가 끝나면 SHA-256을 검증합니다. 해시가 맞지 않으면 파일을 삭제하고 앱 업데이트를 안내합니다.
+- **이어받기**: 중단된 다운로드는 일부 받음(`.part`) 상태로 남으며, **이어서 다운로드** 버튼으로 이어받을 수 있습니다.
+- **사전 확인**: 다운로드 전에 디스크 여유 공간(필요량 + 500 MB)을 확인합니다. 모델의 추정 실행 메모리가 PC RAM보다 크면 받기 전에 경고하고 사용자가 계속할지 고르게 합니다.
+- **이전 버전 모델 정리**: 이전 버전의 모델 파일(Hy-MT2, EXAONE, HyperCLOVA X)이 남아 있으면 설정 창에 파일 목록과 **삭제** 버튼이 나타나 확인 후 정리할 수 있습니다.
+- **자동 설정**: 모델 이름에 맞춰 샘플링과 프롬프트 형식을 자동으로 적용합니다(설정 창에 읽기 전용으로 표시. 이름이 맞으면 내 GGUF 파일과 외부 서버 모델에도 적용). 끄려면 `settings.json`에 `"UseModelProfile": false`를 추가하세요(온도만 보내고 나머지는 서버 기본값. llama.cpp에서 Qwen3.5의 생각 끄기는 그대로 유지됩니다).
+
+### 내 GGUF 파일 사용
+
+LM Studio 등에서 이미 받아 둔 `.gguf` 파일이 있다면 **설정 → 번역 엔진**에서 **내 GGUF 파일**을 고르고 **찾아보기…**로 지정하세요. 추가 다운로드가 없고 앱은 이 파일을 삭제하지 않습니다. 기본 `llama.cpp` 경로에서는 복사 없이 직접 실행하지만, 스마트 앱 컨트롤(Ollama) 경로에서는 `ollama create`로 모델을 등록하므로 추가 디스크 공간이 들 수 있습니다.
+
+### 엔진 버전과 컨텍스트 길이
+
+내장 엔진은 검증된 기본 `llama.cpp` 빌드로 고정되어 있습니다. **설정 → 번역 엔진**의 **엔진 업데이트 확인**은 GitHub 릴리스 중 Windows Vulkan 빌드가 있는 가장 높은 번호를 찾아 설치하며, **기본 버전으로 되돌리기**로 원래 빌드로 돌아갈 수 있습니다. **컨텍스트 길이**(4K–32K, 기본 8K)도 같은 화면에서 정합니다(Ollama 경로에서는 표시되지 않습니다).
+
+## 외부 서버
+
+**설정 → 번역 엔진**에서 **외부 서버**를 선택하면 직접 띄운 OpenAI 호환 서버를 쓸 수 있습니다.
+
+- 검증된 서버는 [LM Studio](https://lmstudio.ai/)뿐입니다. LM Studio의 Developer 탭에서 서버를 켠 뒤 **LM Studio** 프리셋이나 **자동 찾기**를 누르세요. 주소 끝에 `/v1`이 붙어 있어도 됩니다.
+- Ollama, `llama-server`(llama.cpp), vLLM 프리셋도 있지만 검증하지 않았습니다. 인증이 필요하면 **API 키 (선택)** 칸에 입력하세요.
+- **모델**을 자동으로 두면 마지막으로 성공한 모델, 그다음은 서버 목록의 앞쪽 모델(로드된 모델 우선)을 시도합니다. **LM Studio는 내린 모델도 목록에 남기므로, 서버에서 모델을 바꿨는데 앱이 이전 모델을 계속 쓰는 것처럼 보이면 모델 칸에서 사용할 모델을 직접 지정하세요.**
+
+## 문제 해결과 알려진 동작
+
+| 증상·동작 | 설명과 해결 방법 |
 |---|---|
-| "내장 번역 엔진을 시작하지 못했습니다" | 대개 메모리 부족. 더 작은 모델 선택 |
-| "번역 서버에 연결할 수 없습니다" | LM Studio 등 외부 서버 실행 여부와 주소·API 키 확인 |
-| 번역이 느림 | 첫 요청은 모델 로드로 오래 걸림. 계속 느리면 더 작은 모델 또는 GPU 사용 |
-| 스마트 앱 컨트롤(SAC)이 켜진 PC | 자동으로 서명된 Ollama 엔진을 사용. 설정에서 llama.cpp를 강제하면 차단됨 |
+| 팝업 아래 호박색 경고 (번역 잘림·끊김) | 출력 한도에 걸리거나 연결이 도중에 끊기면 경고가 뜹니다. 표시된 번역문은 **캐시에 저장되지 않습니다**. **다시 번역**을 누르거나 원문을 나눠서 번역하세요. 긴 글이 컨텍스트에 걸린 경우에는 **컨텍스트 길이**(4K–32K)를 늘리세요. |
+| "내장 번역 엔진을 시작하지 못했습니다." | 대개 메모리 부족입니다. **설정 → 번역 엔진**에서 더 작은 모델을 고르세요. |
+| "번역 서버에 연결할 수 없습니다" | 외부 서버가 실행 중인지, 주소와 API 키가 맞는지 확인하세요. |
+| 번역이 느림 | 첫 번역은 모델을 메모리에 올리는 시간이 걸립니다. 계속 느리면 더 작은 모델이나 Vulkan 지원 GPU를 쓰세요. |
+| 특정 창에서 Ctrl+C, C가 동작하지 않음 | 관리자 권한으로 실행 중인 창에서는 전역 단축키가 동작하지 않습니다. |
+| Windows 스마트 앱 컨트롤이 켜진 PC | 서명된 Ollama 엔진을 자동으로 씁니다. `ollama create`로 모델을 등록하므로 추가 디스크 공간이 들 수 있습니다. |
 
-설정 파일: `%APPDATA%\DeepTranslation\settings.json`
-모델 파일: `%LOCALAPPDATA%\DeepTranslation\models`
+데이터 저장 위치:
+- 설정 파일: `%APPDATA%\DeepTranslation\settings.json`
+- 모델 파일: `%LOCALAPPDATA%\DeepTranslation\models`
+- 엔진 파일: `%LOCALAPPDATA%\DeepTranslation\llama` (스마트 앱 컨트롤 환경에서는 `ollama*` 폴더)
 
-## 빌드
+## 개인정보와 보안
 
-.NET 8 SDK와 Inno Setup을 사용합니다. 저장소 루트에서 `powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Installer`로 빌드합니다. 결과는 `dist/`에 생성됩니다. `global.json`으로 .NET 8 SDK를 선택합니다.
+- **원문 전송 범위**: 내장 엔진을 쓰면 번역할 원문은 PC 안에서만 처리되며 밖으로 나가지 않습니다. **외부 서버 모드에서는 원문이 사용자가 지정한 그 서버로 전송됩니다**(이 PC의 로컬 서버라면 PC 밖으로 나가지 않습니다).
+- **네트워크 접속 호스트**: 앱이 접속하는 외부 호스트는 `huggingface.co`(모델 다운로드)와 `github.com`·`api.github.com`(엔진 다운로드, 앱 업데이트 확인과 다운로드)뿐입니다. 사용 통계 수집이나 분석 서버는 없습니다.
+
+<details>
+<summary>무결성 검증과 보안 한계</summary>
+
+**검증하는 항목**
+- **앱 업데이트**: 같은 GitHub 릴리스의 `SHA256SUMS.txt`와 내려받은 설치 파일의 SHA-256을 비교해 일치할 때만 실행합니다. 체크섬 파일이나 항목이 없거나 불일치하면 설치하지 않습니다.
+- **엔진 파일**: 고정된 기본 `llama.cpp`와 `Ollama` 압축 파일은 앱에 내장된 SHA-256과 파일 크기로, 다른 `llama.cpp` 버전은 GitHub API가 제공하는 digest로 검증한 뒤에만 압축을 풉니다.
+- **모델 파일**: Hugging Face의 고정된 커밋에서 내려받고 SHA-256을 검증합니다. 불일치하면 파일을 지우고 앱 업데이트를 안내합니다.
+
+**한계**
+- 이미 설치된 엔진과 모델 파일은 다음 실행 때 다시 해시 검증하지 않습니다.
+- 업데이트 검증은 GitHub 계정이나 릴리스 빌드가 탈취된 경우를 막지 못합니다(`SHA256SUMS.txt`도 같은 릴리스에서 오기 때문입니다).
+- 실행 파일과 설치 프로그램에 코드 서명이 없습니다.
+- 외부 서버의 API 키는 `settings.json`에 **평문**으로 저장됩니다.
+
+</details>
+
+## 라이선스
+
+Deep Translation은 **Apache License 2.0**을 따릅니다([LICENSE](../LICENSE), [NOTICE](../NOTICE) — `Copyright 2026 Kyounghun384929`).
+
+앱에 포함되거나 앱이 내려받는 구성요소(.NET 런타임, `llama.cpp`, `Ollama`)와 사용자가 내려받는 모델은 각자의 라이선스를 그대로 유지하며, 이 앱의 Apache-2.0 라이선스가 그것들을 바꾸지 않습니다. 자세한 내용은 [THIRD-PARTY-NOTICES.txt](../THIRD-PARTY-NOTICES.txt)와 위 모델 표를 확인하세요.
+
+버그 제보와 문의는 [GitHub Issues](https://github.com/Kyounghun384929/deep-translation/issues)에 남겨 주세요.
+
+## 개발
+
+<details>
+<summary>빌드, 자체 검사, 스크린샷 생성</summary>
+
+- **빌드**: .NET 8 SDK(버전은 `global.json` 참고)와 Inno Setup 6이 필요합니다. 저장소 루트에서 아래 명령을 실행하면 `dist/`에 결과가 생성됩니다.
+  ```powershell
+  powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Installer
+  ```
+- **자체 검사**: `DeepTranslation.exe --selftest --no-llm`은 모델 없이 순수 로직을 검사합니다. 사용자의 설정과 모델 폴더를 읽기만 하고 쓰지 않으며, 릴리스 CI에서도 실행합니다(종료 코드 `0`이면 통과).
+- **화면 렌더**: `DeepTranslation.exe --render-ui <폴더>`는 창을 띄우지 않고 설정 창과 번역 팝업의 여러 상태를 PNG로 그립니다. 사용자 설정·모델 폴더·시작 프로그램 등록을 건드리지 않습니다(종료 코드 `0`/`1`/`2`).
+- 이 문서의 스크린샷(`translation.ko.png`, `settings.ko.png`)은 `--render-ui`가 만든 이미지이며, 팝업의 번역문은 실제 모델 출력이 아닌 예시 문구입니다.
+
+</details>

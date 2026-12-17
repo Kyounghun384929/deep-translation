@@ -21,6 +21,8 @@ public static class ThemeManager
         ("BgBrush",              C("#17171C"),   C("#F2F4F6")),
         ("PanelBrush",           C("#202027"),   C("#FFFFFF")),
         ("LineBrush",            C("#33333D"),   C("#E5E8EB")),
+        // 라이트 모드 꺼진 토글 트랙: 흰 카드(#FFFFFF)·흰 엄지(#FFFFFF) 대비 3.50:1 (WCAG 1.4.11 >= 3:1 충족)
+        ("SwitchTrackBrush",     C("#33333D"),   C("#808A96")),
         ("FieldBrush",           C("#2C2C35"),   C("#F2F4F6")),
         ("TextBrush",            C("#ECECEF"),   C("#191F28")),
         ("SubTextBrush",         C("#9E9EA7"),   C("#636E7B")),
@@ -28,6 +30,8 @@ public static class ThemeManager
         ("AccentHoverBrush",     C("#3A82F0"),   C("#1A5FD0")),
         ("AccentTextBrush",      C("#6EA8FE"),   C("#1B64DA")),
         ("ErrorBrush",           C("#FF6B76"),   C("#D9363E")),
+        // 경고(잘림·끊김) 상태줄 전용 호박색. 창 배경 대비: 라이트 #AD4E00 on #F2F4F6 = 4.93:1, 다크 #FBBF24 on #17171C = 10.70:1 (WCAG AA 4.5:1 이상)
+        ("WarnBrush",            C("#FBBF24"),   C("#AD4E00")),
         ("SuccessBrush",         C("#2BC48A"),   C("#087F4F")),
         ("HoverOverlayBrush",    C("#14FFFFFF"), C("#0D000000")),
         ("AccentSoftBrush",      C("#1A3157"),   C("#E8F3FF")),

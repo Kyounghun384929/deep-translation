@@ -78,7 +78,7 @@ public sealed class KeyboardHookService : IDisposable
         _proc = HookCallback;
         _hookId = SetWindowsHookExW(WH_KEYBOARD_LL, _proc, GetModuleHandleW(null), 0);
         if (_hookId == IntPtr.Zero)
-            throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), "키보드 훅 설치에 실패했습니다.");
+            throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), UiText.Get("hotkey.hook_failed"));
     }
 
     public void Stop()

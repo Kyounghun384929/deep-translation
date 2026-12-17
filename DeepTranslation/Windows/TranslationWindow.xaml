@@ -34,49 +34,47 @@
                            Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center"/>
             </StackPanel>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                <ToggleButton x:Name="PinToggle" Style="{StaticResource IconToggle}" Content="📌"
-                              ToolTip="고정 — 다른 곳을 클릭해도 닫히지 않음"/>
-                <Button Style="{StaticResource IconButton}" Content="⚙" FontSize="13"
-                        ToolTip="설정" Click="Settings_Click"/>
-                <Button Style="{StaticResource IconButton}" Content="✕"
-                        ToolTip="닫기 (Esc)" Click="Close_Click"/>
+                <ToggleButton x:Name="PinToggle" Tag="popup.pin" Style="{StaticResource IconToggle}" Content="📌"/>
+                <Button Tag="popup.settings" Style="{StaticResource IconButton}" Content="⚙" FontSize="13"
+                        Click="Settings_Click"/>
+                <Button Tag="popup.close" Style="{StaticResource IconButton}" Content="✕"
+                        Click="Close_Click"/>
             </StackPanel>
         </Grid>
 
         <!-- 원문 -->
         <Grid Grid.Row="1" Margin="0,0,0,4">
-            <TextBlock Text="원문 · 자동 감지" FontSize="11"
+            <TextBlock Tag="popup.source" FontSize="11"
                        Foreground="{DynamicResource SubTextBrush}" VerticalAlignment="Center"/>
-            <Button Style="{StaticResource SubtleButton}" Content="다시 번역"
-                    HorizontalAlignment="Right" ToolTip="캐시를 무시하고 새로 생성 (Ctrl+Enter)"
-                    Click="Retranslate_Click"/>
+            <Button Tag="popup.retranslate" Style="{StaticResource SubtleButton}"
+                    HorizontalAlignment="Right" Click="Retranslate_Click"/>
         </Grid>
-        <TextBox x:Name="SourceBox" Grid.Row="2" Style="{StaticResource DarkTextBox}"
+        <TextBox x:Name="SourceBox" Tag="popup.source.box" Grid.Row="2" Style="{StaticResource DarkTextBox}"
                  TextChanged="SourceBox_TextChanged"/>
 
         <!-- 번역 결과 -->
         <Grid Grid.Row="3" Margin="0,8,0,4">
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <TextBlock Text="번역 →" FontSize="11" Foreground="{DynamicResource SubTextBrush}"
+                <TextBlock Tag="popup.translation" FontSize="11" Foreground="{DynamicResource SubTextBrush}"
                            VerticalAlignment="Center" Margin="0,0,6,0"/>
-                <ComboBox x:Name="TargetCombo" Style="{StaticResource DarkCombo}" MinWidth="112"
-                          ToolTip="번역 대상 언어 — 바꾸면 즉시 다시 번역합니다"
+                <ComboBox x:Name="TargetCombo" Tag="popup.target" Style="{StaticResource DarkCombo}" MinWidth="112"
                           SelectionChanged="TargetCombo_SelectionChanged"/>
             </StackPanel>
-            <Button Style="{StaticResource SubtleButton}" Content="복사"
+            <Button x:Name="CopyButton" Tag="popup.copy" Style="{StaticResource SubtleButton}"
                     HorizontalAlignment="Right" VerticalAlignment="Center" Click="Copy_Click"/>
         </Grid>
-        <TextBox x:Name="OutputBox" Grid.Row="4" Style="{StaticResource DarkTextBox}"
+        <TextBox x:Name="OutputBox" Tag="popup.output.box" Grid.Row="4" Style="{StaticResource DarkTextBox}"
                  IsReadOnly="True" IsUndoEnabled="False" FontSize="14"/>
 
         <!-- 상태 표시줄 -->
         <Grid Grid.Row="5" Margin="0,7,0,0">
             <TextBlock x:Name="StatusText" FontSize="11" Foreground="{DynamicResource SubTextBrush}"
-                       Text="텍스트를 선택하고 Ctrl+C, C를 누르세요" VerticalAlignment="Center"
-                       TextTrimming="CharacterEllipsis" Margin="0,0,150,0"/>
+                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,150,0"
+                       ToolTipOpening="TruncatedText_ToolTipOpening"/>
             <TextBlock x:Name="ModelLabel" FontSize="11" Foreground="{DynamicResource SubTextBrush}"
                        Text="" HorizontalAlignment="Right" VerticalAlignment="Center"
-                       TextTrimming="CharacterEllipsis" MaxWidth="140"/>
+                       TextTrimming="CharacterEllipsis" MaxWidth="140"
+                       ToolTipOpening="TruncatedText_ToolTipOpening"/>
         </Grid>
     </Grid>
 </Window>

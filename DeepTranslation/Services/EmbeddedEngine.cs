@@ -5,7 +5,7 @@ using System.IO.Compression;
 using System.Net;
 using System.Net.Http;
 using System.Net.Sockets;
-using System.Text.Json.Nodes;
+using System.Text.Json;
 using DeepTranslation.Models;
 using Microsoft.Win32;
 
@@ -20,10 +20,38 @@ public static class EmbeddedEngine
 {
     // 앱에 고정된 llama.cpp 릴리스 태그 — 사용자가 업데이트하면 settings.LlamaVersion이 우선한다
     public const string DefaultTag = "b10066";
-    private const string LatestReleaseApi = "https://api.github.com/repos/ggml-org/llama.cpp/releases/latest";
+    // /releases/latest는 쓰지 않는다 — llama.cpp는 실제 빌드(bNNNN)를 모두 prerelease로 올리고, latest는 자산이 nightly-tag.txt뿐인 v1.x를 가리킨다.
+    // 그래서 최근 릴리스 목록에서 bNNNN 중 가장 큰 번호를 직접 고른다 (SelectLatestTag).
+    private const string ReleasesApi = "https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=30";
+    private static string ReleaseByTagApi(string tag) =>
+        $"https://api.github.com/repos/ggml-org/llama.cpp/releases/tags/{tag}";
 
-    /// <summary>현재 사용할 llama.cpp 태그 — zip URL·설치 폴더 이름에 함께 쓰인다.</summary>
-    public static string Tag => App.Settings.LlamaVersion is { Length: > 0 } v ? v : DefaultTag;
+    // 기본 태그 자산의 SHA-256·크기 (무결성 검증의 기준값).
+    // 값은 해당 태그 릴리스 API의 자산 digest이고, 두 zip을 직접 내려받아 로컬에서 계산한 해시와 일치함을 확인했다.
+    // DefaultTag를 올릴 때는 PinnedTag와 아래 네 값을 함께 갱신한다.
+    // 자체 검사 engine-pin은 DefaultTag == PinnedTag, 해시 형식, 두 해시가 서로 다름만 확인한다 (값이 실제 릴리스와 같은지는 알 수 없다).
+    // 값이 GitHub 릴리스의 digest·크기와 같은지는 release.yml의 "Check pinned engine hashes" 단계가 대조한다.
+    private const string PinnedTag = "b10066";
+    private const string PinnedVulkanSha256 = "57cb5dd3143b2814b8d1d14587867628bfb126536abfa7085ca9560c4919d998";
+    private const long PinnedVulkanSize = 33271537;
+    private const string PinnedCpuSha256 = "c4edaaf7f06652e57dd5cf302e719bbc761117e823b6bb3fa34b89945fb32b5f";
+    private const long PinnedCpuSize = 18007237;
+
+    /// <summary>코드에 고정된 기본 태그 자산의 (SHA-256, 크기). 고정값이 없는 태그면 null.</summary>
+    internal static (string Sha256, long Size)? PinnedAsset(string tag, bool cpu) =>
+        tag != PinnedTag ? null
+        : cpu ? (PinnedCpuSha256, PinnedCpuSize)
+        : (PinnedVulkanSha256, PinnedVulkanSize);
+
+    /// <summary>
+    /// 현재 사용할 llama.cpp 태그 — zip URL·설치 폴더 이름에 함께 쓰인다.
+    /// 설정 파일 값은 폴더 경로에 들어가므로 bNNNN 형식일 때만 받아들이고, 아니면 기본 태그를 쓴다.
+    /// </summary>
+    public static string Tag => App.Settings.LlamaVersion is { } v && IsBuildTag(v) ? v : DefaultTag;
+
+    /// <summary>llama.cpp 빌드 태그 형식인지 확인한다: "b" + 숫자 1~9자리 (예: b10066). 경로·URL에 안전한 문자만 허용한다.</summary>
+    internal static bool IsBuildTag(string? tag) =>
+        tag is { Length: >= 2 and <= 10 } && tag[0] == 'b' && tag.AsSpan(1).IndexOfAnyExcept("0123456789") < 0;
 
     private static string ZipName(string tag, bool cpu) => $"llama-{tag}-bin-win-{(cpu ? "cpu" : "vulkan")}-x64.zip";
     private static string ZipUrl(string tag, bool cpu) =>
@@ -34,10 +62,14 @@ public static class EmbeddedEngine
 
     private static readonly object Sync = new();
     private static readonly HttpClient HealthHttp = new() { Timeout = TimeSpan.FromSeconds(2) };
-    // GitHub API는 User-Agent가 없으면 403을 반환한다
-    private static readonly HttpClient ApiHttp = new()
+    // GitHub API는 User-Agent가 없으면 403을 반환한다.
+    // 릴리스 목록(per_page=30)은 압축 없이 약 2MB라 gzip을 켠다 (약 200KB). 시간 제한도 그에 맞춰 넉넉히 둔다.
+    private static readonly HttpClient ApiHttp = new(new HttpClientHandler
     {
-        Timeout = TimeSpan.FromSeconds(10),
+        AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate | DecompressionMethods.Brotli,
+    })
+    {
+        Timeout = TimeSpan.FromSeconds(30),
         DefaultRequestHeaders = { { "User-Agent", "DeepTranslation" } },
     };
 
@@ -49,17 +81,13 @@ public static class EmbeddedEngine
     private static Timer? _idleTimer;
     private static int _idleMinutes = 5;
     private static long _lastActivityTick;
+    private static int _activeRequests; // 스트리밍 중인 번역 요청 수 — 0일 때만 유휴 종료한다 (BeginRequest/EndRequest)
 
     // ERROR_SYSTEM_INTEGRITY_POLICY_VIOLATION — 앱 컨트롤 정책(SAC 등)이 실행 파일을 차단
     private const int ErrorSystemIntegrityPolicyViolation = 4551;
 
-    private const string SacBlockedMessage =
-        "Windows 스마트 앱 컨트롤이 번역 엔진(llama-server.exe)의 실행을 차단했습니다.\n" +
-        "스마트 앱 컨트롤은 앱별 예외를 지원하지 않습니다.\n\n" +
-        "해결 방법:\n" +
-        "1. 설정 → 번역 엔진에서 '외부 서버' 모드로 LM Studio에 연결하세요 (서명된 앱이라 차단되지 않습니다).\n" +
-        "2. 또는 Windows 설정 → 개인 정보 및 보안 → Windows 보안 → 앱 및 브라우저 컨트롤에서 " +
-        "스마트 앱 컨트롤을 끄세요.";
+    // 언어 전환이 바로 반영되도록 저장하지 않고 쓸 때마다 UiText에서 읽는다
+    private static string SacBlockedMessage => UiText.Get("engine.sac.blocked");
 
     private static string AppDataDir => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DeepTranslation");
@@ -138,7 +166,7 @@ public static class EmbeddedEngine
 
         // SAC이 DLL만 차단하는 변형에서는 프로세스가 떴다가 즉사해 여기까지 온다 — 같은 안내를 앞에 붙인다
         string sacHint = IsSmartAppControlOn ? SacBlockedMessage + "\n\n" : "";
-        throw new LmStudioException("내장 번역 엔진을 시작하지 못했습니다.\n\n" + sacHint + TailLog());
+        throw new LmStudioException(UiText.Get("engine.err.start") + "\n\n" + sacHint + TailLog());
     }
 
     /// <summary>설정의 내장 모델을 찾고 파일이 준비됐는지 확인한다 (OllamaEngine과 공용).</summary>
@@ -146,22 +174,63 @@ public static class EmbeddedEngine
     {
         var model = ModelCatalog.Resolve(settings) ?? throw new LmStudioException(
             settings.EmbeddedModelId == ModelCatalog.CustomId
-                ? "사용할 GGUF 파일이 지정되지 않았습니다.\n설정 → 번역 엔진에서 파일을 선택하세요."
-                : "알 수 없는 내장 모델입니다: " + settings.EmbeddedModelId);
+                ? UiText.Get("engine.err.nocustom")
+                : UiText.Format("engine.err.unknownmodel", settings.EmbeddedModelId));
         if (!model.IsDownloaded)
             throw new LmStudioException(model.IsCustom
-                ? $"GGUF 파일을 찾을 수 없습니다:\n{model.FilePath}"
-                : "모델이 아직 다운로드되지 않았습니다.\n" +
-                  $"설정 → 번역 엔진에서 '{model.DisplayName}' 모델을 다운로드하세요.");
+                ? UiText.Format("engine.err.filemissing", model.FilePath)
+                : UiText.Format("engine.err.notdownloaded", model.DisplayName));
         return model;
     }
 
-    /// <summary>번역 활동이 있었음을 알린다 — 유휴 언로드 타이머를 리셋한다.</summary>
-    public static void NotifyActivity()
+    /// <summary>
+    /// 번역 요청이 시작됐음을 알린다. 돌려준 값을 Dispose할 때까지 유휴 종료가 일어나지 않는다.
+    /// 마지막 요청이 끝나면(성공·실패·취소 모두) 유휴 타이머가 그 시점부터 다시 걸린다. using이나 finally로 반드시 해제한다.
+    /// </summary>
+    public static IDisposable BeginRequest()
     {
         lock (Sync)
         {
-            if (_proc is { HasExited: false }) ResetIdleTimerLocked();
+            _activeRequests++;
+            _idleTimer?.Dispose(); // 걸려 있던 타이머는 멈춘다 (콜백도 진행 중 요청을 다시 확인한다)
+            _idleTimer = null;
+        }
+        return new EngineRequestScope(EndRequest);
+    }
+
+    private static void EndRequest()
+    {
+        lock (Sync)
+        {
+            if (_activeRequests > 0) _activeRequests--;
+            if (_activeRequests == 0 && _proc is { HasExited: false }) ResetIdleTimerLocked();
+        }
+    }
+
+    /// <summary>진행 중인 번역 요청 수 (자체 검사용).</summary>
+    internal static int ActiveRequests
+    {
+        get { lock (Sync) return _activeRequests; }
+    }
+
+    /// <summary>
+    /// 서버 프로세스가 시작된 뒤 지금까지의 최대 작업 집합(MB). 프로세스가 없거나 읽지 못하면 null.
+    /// 자체 검사 --pairs의 메모리 계측용 읽기 전용 접근자다 (Ollama는 자식 프로세스까지 봐야 해서 대상이 아니다).
+    /// </summary>
+    public static long? PeakWorkingSetMegabytes()
+    {
+        lock (Sync)
+        {
+            try
+            {
+                if (_proc is not { HasExited: false } proc) return null;
+                proc.Refresh(); // 속성은 캐시된 값이라 읽기 전에 갱신해야 최신 피크가 나온다
+                return proc.PeakWorkingSet64 / 1048576;
+            }
+            catch
+            {
+                return null;
+            }
         }
     }
 
@@ -213,8 +282,9 @@ public static class EmbeddedEngine
                       $"-ngl {ngl} --ctx-size {ctxSize} -np 1 --cache-ram 0 -a {model.Id} --no-webui";
         // qwen3.5는 thinking이 기본 켜져 컨텍스트를 소진할 때까지 생각만 한다 — 템플릿에서 꺼야 즉답한다
         // (--reasoning-budget 0만으로는 안 멈춤, llama-server는 chat-template-kwargs가 정상 동작)
-        // 사용자 GGUF도 잡히도록 파일 이름으로 판별한다
-        if (Path.GetFileName(model.FilePath).Contains("qwen3.5", StringComparison.OrdinalIgnoreCase))
+        // 판별은 번역 프로필과 같은 함수·같은 이름(GGUF 파일 이름 전체)으로 한다 — 사용자 GGUF도 잡힌다.
+        // 샘플링이 아니라 기동 인자라서 UseModelProfile이 false여도 적용한다 (끄면 응답이 나오지 않는다).
+        if (ModelProfile.For(model.ProfileName)?.ThinkingOff == true)
             args += " --jinja --chat-template-kwargs \"{\\\"enable_thinking\\\":false}\"";
 
         var proc = new Process
@@ -251,12 +321,12 @@ public static class EmbeddedEngine
             // SAC 차단이면 폴백(CPU 빌드)도 같은 무서명이라 소용없다 — 전용 안내로 즉시 실패
             if (ex is Win32Exception { NativeErrorCode: ErrorSystemIntegrityPolicyViolation } || IsSmartAppControlOn)
                 throw new LmStudioException(SacBlockedMessage, ex);
-            throw new LmStudioException("llama-server 실행에 실패했습니다: " + ex.Message, ex);
+            throw new LmStudioException(UiText.Format("engine.err.llama.launch", ex.Message), ex);
         }
         proc.BeginOutputReadLine();
         proc.BeginErrorReadLine();
 
-        onStatus?.Invoke($"모델 로딩 중… ({model.DisplayName})");
+        onStatus?.Invoke(UiText.Format("engine.status.loading", model.DisplayName));
         string baseUrl = $"http://127.0.0.1:{port}";
         var sw = Stopwatch.StartNew();
         try
@@ -324,15 +394,23 @@ public static class EmbeddedEngine
         if (!IsBinaryInstalled) await DownloadBuildAsync(cpu: false, onProgress, ct);
     }
 
-    // 지정 빌드의 zip을 내려받아 풀고 llama-server.exe 경로를 반환한다
+    // 지정 빌드의 zip을 내려받아 무결성을 확인한 뒤 풀고 llama-server.exe 경로를 반환한다
     private static async Task<string> DownloadBuildAsync(bool cpu, Action<long, long>? onProgress, CancellationToken ct,
         string? tag = null)
     {
         tag ??= Tag;
+        // 기대 해시를 먼저 확보한다 — 얻지 못하면 내려받지도 않는다 (fail closed)
+        var (expectedSha256, expectedSize) = await ResolveExpectedAsync(tag, cpu, ct);
+
         string dir = BinDir(cpu, tag);
         Directory.CreateDirectory(dir);
         string zipPath = dir + ".zip";
-        await ModelDownloader.DownloadAsync(ZipUrl(tag, cpu), zipPath, 0, onProgress, ct);
+        await IntegrityCheck.DownloadAsync(ZipUrl(tag, cpu), zipPath, expectedSize, onProgress,
+            UiText.Get("engine.download.failed"), discardPartial: false, ct); // .part는 남겨 다음 시도에서 이어받는다
+
+        // 압축을 풀기 전에 SHA-256을 비교한다. 어긋나면 zip을 지우고 실패시킨다.
+        if (!await IntegrityCheck.VerifyAsync(zipPath, expectedSha256, ct))
+            throw new IntegrityException(UiText.Get("engine.integrity.mismatch"));
 
         // zip 루트 구조가 릴리스마다 다를 수 있어 해제 후 exe를 탐색해 경로를 확정한다.
         // 추출은 CPU/IO 작업 — UI 스레드에서 호출돼도 창이 멎지 않게 스레드 풀에서 수행한다.
@@ -340,7 +418,30 @@ public static class EmbeddedEngine
         try { File.Delete(zipPath); } catch { }
 
         return FindServerExe(dir)
-            ?? throw new LmStudioException("다운로드한 번역 엔진에서 llama-server.exe를 찾지 못했습니다.");
+            ?? throw new LmStudioException(UiText.Get("engine.err.llama.noexe"));
+    }
+
+    /// <summary>
+    /// 내려받을 zip의 기대 SHA-256과 크기. 앱에 고정된 기본 태그는 코드 상수를, 그 밖의 태그(사용자가 업데이트한 빌드)는
+    /// 릴리스 API의 자산 digest를 쓴다. 해시를 얻지 못하면 IntegrityException — 설치하지 않는다.
+    /// </summary>
+    private static async Task<(string Sha256, long Size)> ResolveExpectedAsync(string tag, bool cpu, CancellationToken ct)
+    {
+        if (PinnedAsset(tag, cpu) is { } pinned) return pinned;
+
+        string json;
+        try
+        {
+            json = await ApiHttp.GetStringAsync(ReleaseByTagApi(tag), ct);
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            throw new IntegrityException(UiText.Get("engine.integrity.lookup"), ex);
+        }
+        var asset = IntegrityCheck.FindAssetDigest(json, ZipName(tag, cpu));
+        if (asset?.Sha256 is not { } sha256)
+            throw new IntegrityException(UiText.Get("engine.integrity.nodigest"));
+        return (sha256, asset.Value.Size);
     }
 
     /// <summary>llama-server.exe 경로를 반환한다. 없으면 릴리스 zip을 최초 1회 내려받아 푼다.</summary>
@@ -349,9 +450,9 @@ public static class EmbeddedEngine
         string? exe = FindServerExe(BinDir(cpu));
         if (exe != null) return exe;
 
-        onStatus?.Invoke("번역 엔진 다운로드 중… (1회)");
+        onStatus?.Invoke(UiText.Get("engine.status.downloading"));
         return await DownloadBuildAsync(cpu,
-            (received, _) => onStatus?.Invoke($"번역 엔진 다운로드 중… {received / 1048576} MB (1회)"), ct);
+            (received, _) => onStatus?.Invoke(UiText.Format("engine.status.downloading.mb", received / 1048576)), ct);
     }
 
     private static string? FindServerExe(string dir)
@@ -375,17 +476,59 @@ public static class EmbeddedEngine
     internal static int TagNumber(string tag) => int.TryParse(tag.TrimStart('b'), out int n) ? n : 0;
 
     /// <summary>
-    /// GitHub의 최신 llama.cpp 릴리스를 확인한다. 현재보다 새롭고 Windows Vulkan 빌드가 올라와 있으면 그 태그, 아니면 null.
-    /// 네트워크 오류는 호출부로 전파한다.
+    /// GitHub의 최근 llama.cpp 릴리스 목록에서 설치할 수 있는 가장 높은 bNNNN 빌드를 찾는다.
+    /// 현재보다 새로우면 그 태그, 이미 최신이면 null. 설치 가능한 빌드를 하나도 찾지 못하면 LmStudioException
+    /// (거짓으로 "최신"이라고 하지 않는다). 네트워크 오류는 호출부로 전파한다.
     /// </summary>
     public static async Task<string?> CheckUpdateAsync(CancellationToken ct)
     {
-        var release = JsonNode.Parse(await ApiHttp.GetStringAsync(LatestReleaseApi, ct));
-        string tag = release?["tag_name"]?.GetValue<string>() ?? "";
-        if (TagNumber(tag) <= TagNumber(Tag)) return null;
-        bool hasBuild = release?["assets"] is JsonArray assets &&
-                        assets.Any(a => a?["name"]?.GetValue<string>() == ZipName(tag, cpu: false));
-        return hasBuild ? tag : null;
+        string json = await ApiHttp.GetStringAsync(ReleasesApi, ct);
+        return SelectLatestTag(json, TagNumber(Tag));
+    }
+
+    /// <summary>
+    /// 릴리스 목록 JSON(배열)에서 업데이트 후보 중 가장 높은 태그를 고른다 (네트워크 없는 순수 함수).
+    /// 후보 조건: draft가 아님, 태그가 bNNNN, 이 앱이 쓰는 Windows x64 Vulkan zip 자산이 있고 그 자산에 sha256 digest가 있음.
+    /// prerelease 여부는 보지 않는다 (llama.cpp의 실제 빌드는 모두 prerelease).
+    /// 가장 높은 후보가 현재 번호보다 크면 그 태그, 아니면 null. 후보가 없거나 JSON이 목록이 아니면 LmStudioException.
+    /// </summary>
+    internal static string? SelectLatestTag(string releasesJson, int currentTagNumber)
+    {
+        string? best = null;
+        int bestNumber = 0;
+        try
+        {
+            using var doc = JsonDocument.Parse(releasesJson);
+            if (doc.RootElement.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var release in doc.RootElement.EnumerateArray())
+                {
+                    if (release.ValueKind != JsonValueKind.Object) continue;
+                    if (release.TryGetProperty("draft", out var draft) && draft.ValueKind == JsonValueKind.True) continue;
+                    if (!release.TryGetProperty("tag_name", out var tagProp) || tagProp.ValueKind != JsonValueKind.String) continue;
+                    string? tag = tagProp.GetString();
+                    if (!IsBuildTag(tag)) continue; // v1.2.0처럼 빌드가 아닌 릴리스는 건너뛴다
+
+                    // 검증할 해시가 없는 빌드는 후보가 아니다 — 설치 단계에서 해시를 확인할 수 없기 때문이다
+                    var asset = IntegrityCheck.FindAssetDigest(release, ZipName(tag!, cpu: false));
+                    if (asset?.Sha256 == null) continue;
+
+                    int number = TagNumber(tag!);
+                    if (number > bestNumber)
+                    {
+                        best = tag;
+                        bestNumber = number;
+                    }
+                }
+            }
+        }
+        catch (JsonException ex)
+        {
+            throw new LmStudioException(UiText.Get("engine.update.nocandidate"), ex);
+        }
+
+        if (best == null) throw new LmStudioException(UiText.Get("engine.update.nocandidate"));
+        return bestNumber > currentTagNumber ? best : null;
     }
 
     /// <summary>
@@ -394,6 +537,7 @@ public static class EmbeddedEngine
     /// </summary>
     public static async Task InstallVersionAsync(string tag, Action<long, long>? onProgress, CancellationToken ct)
     {
+        if (!IsBuildTag(tag)) throw new ArgumentException("Invalid llama.cpp build tag.", nameof(tag)); // 폴더 경로·URL에 쓰이므로 형식을 강제한다
         await DownloadBuildAsync(cpu: false, onProgress, ct, tag);
         Stop();
         App.Settings.LlamaVersion = tag == DefaultTag ? "" : tag;
@@ -425,12 +569,13 @@ public static class EmbeddedEngine
 
     // 유휴 타이머 리셋. 경과 시 프로세스를 내려 메모리를 회수한다.
     // (kill 후에도 모델 파일이 OS 페이지 캐시에 남아 재기동은 보통 1~2초로 빠르다.)
+    // 요청이 진행 중이면 걸지 않는다 — 마지막 요청이 끝날 때 EndRequest가 다시 건다.
     private static void ResetIdleTimerLocked()
     {
         _lastActivityTick = Environment.TickCount64;
         _idleTimer?.Dispose();
         _idleTimer = null;
-        if (_idleMinutes <= 0) return; // 0 = 언로드 안 함
+        if (_idleMinutes <= 0 || _activeRequests > 0) return; // 0 = 언로드 안 함
         _idleTimer = new Timer(OnIdleTimer, null, TimeSpan.FromMinutes(_idleMinutes), Timeout.InfiniteTimeSpan);
     }
 
@@ -438,12 +583,18 @@ public static class EmbeddedEngine
     {
         lock (Sync)
         {
-            if (_proc == null) return;
-            // 리셋 직후 도착한 낡은 콜백이면 무시 (새 타이머가 이미 걸려 있다)
-            if (Environment.TickCount64 - _lastActivityTick < (long)_idleMinutes * 60000 - 500) return;
+            if (!ShouldUnloadIdle(_proc != null, _activeRequests, _idleMinutes, Environment.TickCount64, _lastActivityTick)) return;
             StopLocked();
         }
     }
+
+    /// <summary>
+    /// 유휴 타이머 콜백이 서버를 내려도 되는지 판단한다 (순수 함수, OllamaEngine과 공용).
+    /// 내릴 프로세스가 있고, 진행 중인 요청이 없고, 유휴 종료가 켜져 있으며(0분 = 안 내림), 마지막 활동 뒤 설정 시간이 지났을 때만 true.
+    /// 리셋 직후 도착한 낡은 콜백(새 타이머가 이미 걸려 있음)은 경과 시간이 모자라 false가 된다.
+    /// </summary>
+    internal static bool ShouldUnloadIdle(bool hasProcess, int activeRequests, int idleMinutes, long nowTick, long lastActivityTick) =>
+        hasProcess && activeRequests == 0 && idleMinutes > 0 && nowTick - lastActivityTick >= (long)idleMinutes * 60000 - 500;
 
     // 기동 실패 원인 표시용 — 로그 파일 마지막 몇 줄
     private static string TailLog()
@@ -455,11 +606,24 @@ public static class EmbeddedEngine
             var lines = new List<string>();
             while (reader.ReadLine() is { } line)
                 if (line.Length > 0) lines.Add(line);
-            return "로그 (마지막 부분, " + LogPath + "):\n" + string.Join("\n", lines.TakeLast(6));
+            return UiText.Format("engine.log.tail", LogPath) + "\n" + string.Join("\n", lines.TakeLast(6));
         }
         catch
         {
-            return "(로그를 읽을 수 없습니다: " + LogPath + ")";
+            return UiText.Format("engine.log.unreadable", LogPath);
         }
     }
+}
+
+/// <summary>
+/// BeginRequest가 돌려주는 표지 (EmbeddedEngine·OllamaEngine 공용). Dispose는 한 번만 효과가 있다 —
+/// 이중 해제로 진행 중 요청 수가 어긋나지 않게 한다.
+/// </summary>
+internal sealed class EngineRequestScope : IDisposable
+{
+    private Action? _onEnd;
+
+    public EngineRequestScope(Action onEnd) => _onEnd = onEnd;
+
+    public void Dispose() => Interlocked.Exchange(ref _onEnd, null)?.Invoke();
 }

@@ -8,6 +8,7 @@
         <SolidColorBrush x:Key="BgBrush" Color="#17171C"/>
         <SolidColorBrush x:Key="PanelBrush" Color="#202027"/>
         <SolidColorBrush x:Key="LineBrush" Color="#33333D"/>
+        <SolidColorBrush x:Key="SwitchTrackBrush" Color="#33333D"/>
         <SolidColorBrush x:Key="FieldBrush" Color="#2C2C35"/>
         <SolidColorBrush x:Key="TextBrush" Color="#ECECEF"/>
         <SolidColorBrush x:Key="SubTextBrush" Color="#9E9EA7"/>
@@ -15,6 +16,7 @@
         <SolidColorBrush x:Key="AccentHoverBrush" Color="#3A82F0"/>
         <SolidColorBrush x:Key="AccentTextBrush" Color="#6EA8FE"/>
         <SolidColorBrush x:Key="ErrorBrush" Color="#FF6B76"/>
+        <SolidColorBrush x:Key="WarnBrush" Color="#FBBF24"/>
         <SolidColorBrush x:Key="SuccessBrush" Color="#2BC48A"/>
         <!-- 템플릿 상태색 (hover·checked·selected 오버레이) -->
         <SolidColorBrush x:Key="HoverOverlayBrush" Color="#14FFFFFF"/>
@@ -109,6 +111,9 @@
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
                                 <Setter TargetName="bd" Property="Opacity" Value="0.8"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="bd" Property="Opacity" Value="0.45"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
